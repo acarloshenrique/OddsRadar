@@ -8,6 +8,7 @@ import type {
   ScoreSnapshot,
   SourceMetadata,
 } from "@/lib/schemas";
+import { resolveTxLineApiBaseUrl, resolveTxLineNetwork } from "@/lib/txline-config";
 
 const TxLineFixtureSchema = z.object({
   Ts: z.number(),
@@ -71,16 +72,11 @@ function mode(): "mock" | "live" {
 }
 
 function network(): "mainnet" | "devnet" {
-  return process.env.TXLINE_NETWORK?.toLowerCase() === "devnet" ? "devnet" : "mainnet";
+  return resolveTxLineNetwork(process.env);
 }
 
 function apiBaseUrl(): string {
-  const configured = process.env.TXLINE_API_BASE_URL?.replace(/\/$/, "");
-  if (configured) return configured;
-
-  return network() === "devnet"
-    ? "https://txline-dev.txodds.com/api"
-    : "https://txline.txodds.com/api";
+  return resolveTxLineApiBaseUrl(process.env, network());
 }
 
 function liveSource(warning?: string): SourceMetadata {

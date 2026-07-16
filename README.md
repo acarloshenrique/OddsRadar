@@ -169,6 +169,8 @@ npm run build
 | `TXLINE_API_BASE_URL` | No | Override for the selected network API base |
 | `TXLINE_TIMEOUT_MS` | No | Provider timeout, default `8000` |
 | `TXLINE_PREVIOUS_SNAPSHOT_OFFSET_MS` | No | Historical comparison offset, default `60000` |
+| `TXLINE_DIAGNOSTIC_FIXTURE_ID` | No | Known fixture ID for strict live validation |
+| `TXLINE_DIAGNOSTIC_MAX_FIXTURES` | No | Maximum auto-selected fixtures to check, default `5` |
 | `OPENAI_API_KEY` | No | Enables model-composed explanations |
 | `OPENAI_MODEL` | No | Defaults to `gpt-5.4-mini` |
 | `OPENAI_TIMEOUT_MS` | No | Model timeout, default `8000` |
@@ -197,6 +199,16 @@ TXLINE_API_TOKEN=your_activated_api_token
 TxLINE's free tier still requires a Solana wallet and an on-chain subscription transaction. Provision and activate the credentials through the official TxLINE flow, then place only the resulting guest JWT and activated API token in the server environment.
 
 If a live request fails or the payload does not contain a parseable 1X2 market, OddsRadar returns explicit mock fallback data with a visible warning. It never silently changes source.
+
+### Validate live TxLINE access
+
+Live mode is considered homologated only after fixtures, odds, and scores succeed for the same fixture without mock fallback:
+
+\`\`\`bash
+npm run txline:validate
+\`\`\`
+
+The command fails closed when configuration is missing or networks are mixed. Its output is sanitized and never includes credentials or raw authorization headers. See [docs/txline-integration.md](docs/txline-integration.md) for the network contract, error categories, and exact validation behavior.
 
 ## Internal API
 
