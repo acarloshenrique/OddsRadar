@@ -74,6 +74,7 @@ export function TxLineDevnetOnboarding() {
   const [phase, setPhase] = useState("Checking local setup");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [existingTxSig, setExistingTxSig] = useState("");
 
   useEffect(() => {
     void request<Status>().then(setStatus).catch((caught: unknown) => setError(caught instanceof Error ? caught.message : "Unable to check setup."));
@@ -132,6 +133,34 @@ export function TxLineDevnetOnboarding() {
     }
   }
 
+  async function recoverExistingSubscription() {
+    const provider = window.phantom?.solana;
+    if (!provider || !wallet || !existingTxSig.trim()) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const txSig = existingTxSig.trim();
+      setPhase("Checking the existing Devnet subscription");
+      const challenge = await request<Challenge>({ action: "challenge", walletAddress: wallet, txSig });
+      setPhase("Approve the TxLINE access message in Phantom (this does not spend SOL)");
+      const signed = await provider.signMessage(new TextEncoder().encode(challenge.message));
+      setPhase("Activating server-side API access");
+      await request({
+        action: "activate",
+        walletAddress: wallet,
+        txSig,
+        guestJwt: challenge.guestJwt,
+        walletSignature: encodeBase64(signed.signature),
+      });
+      setPhase("Credentials saved locally. Restart npm run dev, then run npm run txline:validate.");
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Subscription recovery did not complete.");
+      setPhase("Recovery stopped safely");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   const configured = status?.enabled;
   return (
     <section className="glass-panel mt-5 rounded-2xl p-4" aria-label="TxLINE Devnet onboarding">
@@ -149,6 +178,11 @@ export function TxLineDevnetOnboarding() {
         <button type="button" onClick={() => void connectWallet()} disabled={!configured || busy} className="rounded-lg bg-[#a9ff6a] px-3 py-2 text-xs font-bold text-[#07110e] disabled:cursor-not-allowed disabled:opacity-40">{wallet ? "Phantom connected" : "Connect Phantom"}</button>
         <button type="button" onClick={() => void subscribeAndActivate()} disabled={!configured || !wallet || busy} className="rounded-lg border border-emerald-100/20 px-3 py-2 text-xs font-bold text-emerald-50 disabled:cursor-not-allowed disabled:opacity-40">Activate free Devnet access</button>
       </div>
+      <div className="mt-4 grid gap-2 sm:grid-cols-[1fr_auto]">
+        <input aria-label="Existing confirmed Devnet transaction signature" value={existingTxSig} onChange={(event) => setExistingTxSig(event.target.value)} placeholder="Paste existing confirmed Devnet transaction signature" disabled={!configured || busy} className="min-w-0 rounded-lg border border-emerald-100/15 bg-black/15 px-3 py-2 text-xs text-emerald-50 placeholder:text-emerald-100/35 disabled:opacity-40" />
+        <button type="button" onClick={() => void recoverExistingSubscription()} disabled={!configured || !wallet || !existingTxSig.trim() || busy} className="rounded-lg border border-amber-200/25 px-3 py-2 text-xs font-bold text-amber-100 disabled:cursor-not-allowed disabled:opacity-40">Recover existing subscription</button>
+      </div>
+      <p className="mt-2 text-[11px] leading-4 text-emerald-50/45">Recovery signs only an activation message for a confirmed Devnet subscription; it does not submit another transaction.</p>
       <p className="mt-3 text-xs text-emerald-50/55">{phase}{wallet ? ` ? ${wallet.slice(0, 4)}?${wallet.slice(-4)}` : ""}</p>
       {error && <p role="alert" className="mt-3 rounded-lg bg-rose-300/8 px-3 py-2 text-xs leading-5 text-rose-100">{error}</p>}
     </section>

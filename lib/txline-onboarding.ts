@@ -225,6 +225,10 @@ export async function persistDevnetCredentials(guestJwt: string, apiToken: strin
   content = replaceEnvValue(content, "TXLINE_GUEST_JWT", guestJwt);
   content = replaceEnvValue(content, "TXLINE_API_TOKEN", apiToken);
   await writeFile(path, content, { encoding: "utf8", mode: 0o600 });
+  const persisted = await readFile(path, "utf8");
+  if (!persisted.includes("TXLINE_MODE=live") || !persisted.includes(`TXLINE_GUEST_JWT=${guestJwt}`) || !persisted.includes(`TXLINE_API_TOKEN=${apiToken}`)) {
+    throw new TxLineOnboardingError("The local credential file could not be verified after saving.", 500);
+  }
 }
 
 export function onboardingError(error: unknown) {
