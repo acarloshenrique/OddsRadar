@@ -195,7 +195,14 @@ export async function activateSubscription(txSig: string, guestJwt: string, wall
   const payload: unknown = await response.json().catch(() => null);
   const token = typeof payload === "string" ? payload : payload && typeof payload === "object" && "token" in payload ? (payload as { token: unknown }).token : null;
   if (!response.ok || typeof token !== "string" || !token) {
-    throw new TxLineOnboardingError("TxLINE rejected activation. Confirm Devnet, wallet, and signed message.", response.status || 502);
+    const providerMessage = payload && typeof payload === "object"
+      ? ["message", "error", "detail"].map((key) => (payload as Record<string, unknown>)[key]).find((value): value is string => typeof value === "string")
+      : null;
+    const safeMessage = providerMessage?.replace(/[\r\n]/g, " ").slice(0, 240);
+    throw new TxLineOnboardingError(
+      `TxLINE rejected activation (HTTP ${response.status || 502})${safeMessage ? `: ${safeMessage}` : ". Confirm Devnet, wallet, and signed message."}`,
+      response.status || 502,
+    );
   }
   return token;
 }
