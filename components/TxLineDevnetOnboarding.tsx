@@ -40,6 +40,34 @@ async function request<T>(body?: object): Promise<T> {
   return payload;
 }
 
+function delay(milliseconds: number) {
+  return new Promise<void>((resolve) => window.setTimeout(resolve, milliseconds));
+}
+
+async function waitForConfirmation(
+  walletAddress: string,
+  txSig: string,
+  onPending: (attempt: number) => void,
+): Promise<Challenge> {
+  const maximumAttempts = 12;
+  for (let attempt = 1; attempt <= maximumAttempts; attempt += 1) {
+    try {
+      return await request<Challenge>({ action: "challenge", walletAddress, txSig });
+    } catch (caught) {
+      const message = caught instanceof Error ? caught.message : "Unable to confirm the subscription transaction.";
+      const pending = message.includes("not confirmed yet");
+      if (!pending || attempt === maximumAttempts) {
+        throw pending
+          ? new Error("Devnet did not confirm the subscription within one minute. Check Phantom Activity before trying again.")
+          : caught;
+      }
+      onPending(attempt);
+      await delay(5_000);
+    }
+  }
+  throw new Error("Unable to confirm the subscription transaction.");
+}
+
 export function TxLineDevnetOnboarding() {
   const [status, setStatus] = useState<Status | null>(null);
   const [wallet, setWallet] = useState<string | null>(null);
@@ -82,7 +110,9 @@ export function TxLineDevnetOnboarding() {
       setPhase(prepared.createsTokenAccount ? "Approve the token-account and free subscription transaction in Phantom" : "Approve the free subscription transaction in Phantom");
       const sent = await provider.signAndSendTransaction(transaction);
       setPhase("Waiting for Devnet confirmation");
-      const challenge = await request<Challenge>({ action: "challenge", walletAddress: wallet, txSig: sent.signature });
+      const challenge = await waitForConfirmation(wallet, sent.signature, (attempt) => {
+        setPhase(`Waiting for Devnet confirmation (${attempt}/12)`);
+      });
       setPhase("Approve the TxLINE access message in Phantom (this does not spend SOL)");
       const signed = await provider.signMessage(new TextEncoder().encode(challenge.message));
       setPhase("Activating server-side API access");
