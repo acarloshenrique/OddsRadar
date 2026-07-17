@@ -167,6 +167,8 @@ npm run build
 | `TXLINE_GUEST_JWT` | Live | Guest session JWT; server-side only |
 | `TXLINE_API_TOKEN` | Live | Activated long-lived API token; server-side only |
 | `TXLINE_API_BASE_URL` | No | Override for the selected network API base |
+| `TXLINE_SOLANA_RPC_URL` | Local onboarding | Server-only Solana Devnet HTTPS RPC |
+| `TXLINE_ONBOARDING_ALLOW_SUBSCRIBE` | New subscription only | Explicit safety interlock; must equal `true` to build a new transaction |
 | `TXLINE_TIMEOUT_MS` | No | Provider timeout, default `8000` |
 | `TXLINE_PREVIOUS_SNAPSHOT_OFFSET_MS` | No | Historical comparison offset, default `60000` |
 | `TXLINE_DIAGNOSTIC_FIXTURE_ID` | No | Known fixture ID for strict live validation |

@@ -8,7 +8,10 @@ import type {
   ScoreSnapshot,
   SourceMetadata,
 } from "@/lib/schemas";
-import { resolveTxLineApiBaseUrl, resolveTxLineNetwork } from "@/lib/txline-config";
+import { requestTxLineJson, TxLineProviderError } from "@/lib/txline-auth";
+import { resolveTxLineNetwork } from "@/lib/txline-config";
+
+export { TxLineProviderError };
 
 const TxLineFixtureSchema = z.object({
   Ts: z.number(),
@@ -60,12 +63,6 @@ type TxLineFixture = z.infer<typeof TxLineFixtureSchema>;
 type TxLineOddsRecord = z.infer<typeof TxLineOddsRecordSchema>;
 type LooseRecord = Record<string, unknown>;
 
-export class TxLineProviderError extends Error {
-  constructor(message: string) {
-    super(message);
-    this.name = "TxLineProviderError";
-  }
-}
 
 function mode(): "mock" | "live" {
   return process.env.TXLINE_MODE?.toLowerCase() === "live" ? "live" : "mock";
@@ -73,10 +70,6 @@ function mode(): "mock" | "live" {
 
 function network(): "mainnet" | "devnet" {
   return resolveTxLineNetwork(process.env);
-}
-
-function apiBaseUrl(): string {
-  return resolveTxLineApiBaseUrl(process.env, network());
 }
 
 function liveSource(warning?: string): SourceMetadata {
@@ -90,40 +83,8 @@ function liveSource(warning?: string): SourceMetadata {
   };
 }
 
-function credentials(): { jwt: string; apiToken: string } {
-  const jwt = process.env.TXLINE_GUEST_JWT;
-  const apiToken = process.env.TXLINE_API_TOKEN;
-  if (!jwt || !apiToken) {
-    throw new TxLineProviderError(
-      "TXLINE_GUEST_JWT and TXLINE_API_TOKEN are required when TXLINE_MODE=live.",
-    );
-  }
-  return { jwt, apiToken };
-}
-
 async function requestJson(path: string, query?: Record<string, string | number>): Promise<unknown> {
-  const { jwt, apiToken } = credentials();
-  const url = new URL(`${apiBaseUrl()}${path}`);
-  for (const [key, value] of Object.entries(query ?? {})) {
-    url.searchParams.set(key, String(value));
-  }
-
-  const timeoutMs = Number(process.env.TXLINE_TIMEOUT_MS ?? 8000);
-  const response = await fetch(url, {
-    headers: {
-      Authorization: `Bearer ${jwt}`,
-      "X-Api-Token": apiToken,
-      Accept: "application/json",
-    },
-    cache: "no-store",
-    signal: AbortSignal.timeout(timeoutMs),
-  });
-
-  if (!response.ok) {
-    throw new TxLineProviderError(`TxLINE request failed with HTTP ${response.status}.`);
-  }
-
-  return response.json();
+  return requestTxLineJson(path, query);
 }
 
 function epochToIso(value: number): string {

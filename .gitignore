@@ -6,6 +6,7 @@ logs/
 .tmp/
 .env
 .env.local
+.env.local.*.tmp
 .env.*.local
 *.pem
 *.key

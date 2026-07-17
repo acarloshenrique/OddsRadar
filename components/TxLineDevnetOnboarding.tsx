@@ -16,9 +16,26 @@ declare global {
   }
 }
 
-type Status = { enabled: boolean; network: string | null; developmentOnly: boolean };
+type Status = {
+  enabled: boolean;
+  canSubscribe: boolean;
+  liveCredentialsPresent: boolean;
+  network: string | null;
+  developmentOnly: boolean;
+};
 type Prepared = { transaction: string; createsTokenAccount: boolean };
 type Challenge = { message: string; guestJwt: string };
+type ActivationResponse = {
+  saved: boolean;
+  restartRequired: boolean;
+  receipt: { transactionSignature: string; tokenFingerprint: string };
+};
+
+class OnboardingRequestError extends Error {
+  constructor(message: string, public readonly code?: string) {
+    super(message);
+  }
+}
 
 function decodeBase64(value: string) {
   const binary = window.atob(value);
@@ -35,8 +52,13 @@ async function request<T>(body?: object): Promise<T> {
     headers: body ? { "Content-Type": "application/json" } : undefined,
     body: body ? JSON.stringify(body) : undefined,
   });
-  const payload = (await response.json()) as T & { error?: string };
-  if (!response.ok) throw new Error(payload.error ?? "Local TxLINE onboarding failed.");
+  const payload = (await response.json()) as T & { error?: string; code?: string };
+  if (!response.ok) {
+    throw new OnboardingRequestError(
+      payload.error ?? "Local TxLINE onboarding failed.",
+      payload.code,
+    );
+  }
   return payload;
 }
 
@@ -55,7 +77,8 @@ async function waitForConfirmation(
       return await request<Challenge>({ action: "challenge", walletAddress, txSig });
     } catch (caught) {
       const message = caught instanceof Error ? caught.message : "Unable to confirm the subscription transaction.";
-      const pending = message.includes("not confirmed yet");
+      const pending =
+        caught instanceof OnboardingRequestError && caught.code === "transaction_pending";
       if (!pending || attempt === maximumAttempts) {
         throw pending
           ? new Error("Devnet did not confirm the subscription within one minute. Check Phantom Activity before trying again.")
@@ -74,10 +97,26 @@ export function TxLineDevnetOnboarding() {
   const [phase, setPhase] = useState("Checking local setup");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [existingTxSig, setExistingTxSig] = useState("");
+  const [submittedTxSig, setSubmittedTxSig] = useState<string | null>(null);
+  const [canRetryLocalSave, setCanRetryLocalSave] = useState(false);
 
   useEffect(() => {
-    void request<Status>().then(setStatus).catch((caught: unknown) => setError(caught instanceof Error ? caught.message : "Unable to check setup."));
+    const previousTransaction = window.sessionStorage.getItem(
+      "oddsradar.txline.submittedTxSig",
+    );
+    if (previousTransaction) setSubmittedTxSig(previousTransaction);
+    void request<Status>()
+      .then((found) => {
+        setStatus(found);
+        if (found.liveCredentialsPresent) {
+          setPhase("TxLINE live credentials are configured");
+        } else if (found.enabled && !found.canSubscribe) {
+          setPhase("New subscriptions are safety-locked while TxLINE support reviews the activation");
+        }
+      })
+      .catch((caught: unknown) =>
+        setError(caught instanceof Error ? caught.message : "Unable to check setup."),
+      );
   }, []);
 
   async function connectWallet() {
@@ -110,6 +149,8 @@ export function TxLineDevnetOnboarding() {
       const transaction = Transaction.from(decodeBase64(prepared.transaction));
       setPhase(prepared.createsTokenAccount ? "Approve the token-account and free subscription transaction in Phantom" : "Approve the free subscription transaction in Phantom");
       const sent = await provider.signAndSendTransaction(transaction);
+      setSubmittedTxSig(sent.signature);
+      window.sessionStorage.setItem("oddsradar.txline.submittedTxSig", sent.signature);
       setPhase("Waiting for Devnet confirmation");
       const challenge = await waitForConfirmation(wallet, sent.signature, (attempt) => {
         setPhase(`Waiting for Devnet confirmation (${attempt}/12)`);
@@ -117,51 +158,67 @@ export function TxLineDevnetOnboarding() {
       setPhase("Approve the TxLINE access message in Phantom (this does not spend SOL)");
       const signed = await provider.signMessage(new TextEncoder().encode(challenge.message));
       setPhase("Activating server-side API access");
-      await request({
+      const activated = await request<ActivationResponse>({
         action: "activate",
         walletAddress: wallet,
         txSig: sent.signature,
         guestJwt: challenge.guestJwt,
         walletSignature: encodeBase64(signed.signature),
       });
-      setPhase("Credentials saved locally. Restart npm run dev, then run npm run txline:validate.");
+      setCanRetryLocalSave(false);
+      setStatus((current) =>
+        current ? { ...current, canSubscribe: false, liveCredentialsPresent: true } : current,
+      );
+      setPhase(
+        `Credentials saved and verified locally (receipt ${activated.receipt.tokenFingerprint}). Restart npm run dev, then run npm run txline:validate.`,
+      );
     } catch (caught) {
+      if (
+        caught instanceof OnboardingRequestError &&
+        caught.code === "local_persistence_failed"
+      ) {
+        setCanRetryLocalSave(true);
+      }
       setError(caught instanceof Error ? caught.message : "TxLINE onboarding did not complete.");
-      setPhase("Onboarding stopped safely");
+      setPhase("Onboarding stopped safely; do not submit another subscription transaction");
     } finally {
       setBusy(false);
     }
   }
 
-  async function recoverExistingSubscription() {
-    const provider = window.phantom?.solana;
-    if (!provider || !wallet || !existingTxSig.trim()) return;
+  async function retryLocalCredentialSave() {
     setBusy(true);
     setError(null);
     try {
-      const txSig = existingTxSig.trim();
-      setPhase("Checking the existing Devnet subscription");
-      const challenge = await request<Challenge>({ action: "challenge", walletAddress: wallet, txSig });
-      setPhase("Approve the TxLINE access message in Phantom (this does not spend SOL)");
-      const signed = await provider.signMessage(new TextEncoder().encode(challenge.message));
-      setPhase("Activating server-side API access");
-      await request({
-        action: "activate",
-        walletAddress: wallet,
-        txSig,
-        guestJwt: challenge.guestJwt,
-        walletSignature: encodeBase64(signed.signature),
-      });
-      setPhase("Credentials saved locally. Restart npm run dev, then run npm run txline:validate.");
+      setPhase("Retrying only the local credential save");
+      const activated = await request<ActivationResponse>({ action: "retry-save" });
+      setCanRetryLocalSave(false);
+      setStatus((current) =>
+        current ? { ...current, canSubscribe: false, liveCredentialsPresent: true } : current,
+      );
+      setPhase(
+        `Credentials saved and verified locally (receipt ${activated.receipt.tokenFingerprint}). Restart npm run dev, then run npm run txline:validate.`,
+      );
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Subscription recovery did not complete.");
-      setPhase("Recovery stopped safely");
+      setError(
+        caught instanceof Error
+          ? caught.message
+          : "The local credential save retry did not complete.",
+      );
+      setPhase("Local save retry stopped; do not submit another transaction");
     } finally {
       setBusy(false);
     }
   }
 
   const configured = status?.enabled;
+  const badgeLabel = status?.liveCredentialsPresent
+    ? "Live"
+    : status?.canSubscribe
+      ? "Armed"
+      : configured
+        ? "Locked"
+        : "Needs RPC";
   return (
     <section className="glass-panel mt-5 rounded-2xl p-4" aria-label="TxLINE Devnet onboarding">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -169,21 +226,31 @@ export function TxLineDevnetOnboarding() {
           <p className="text-sm font-semibold text-white">TxLINE Devnet setup</p>
           <p className="mt-1 text-xs leading-5 text-emerald-50/55">Local-only. Phantom signs; this app never receives your recovery phrase or private key.</p>
         </div>
-        <span className={`rounded-full px-2.5 py-1 text-[10px] font-bold uppercase tracking-[0.14em] ${configured ? "bg-emerald-300/10 text-emerald-100" : "bg-amber-300/10 text-amber-100"}`}>
-          {configured ? "Ready" : "Needs RPC"}
+        <span className={`rounded-full px-2.5 py-1 text-[10px] font-bold uppercase tracking-[0.14em] ${status?.liveCredentialsPresent ? "bg-emerald-300/10 text-emerald-100" : "bg-amber-300/10 text-amber-100"}`}>
+          {badgeLabel}
         </span>
       </div>
       {!configured && <p className="mt-3 text-xs leading-5 text-amber-100/75">Add TXLINE_NETWORK=devnet and your QuickNode Devnet HTTP URL as TXLINE_SOLANA_RPC_URL in .env.local, then restart npm run dev.</p>}
+      {configured && !status?.liveCredentialsPresent && !status?.canSubscribe && (
+        <p className="mt-3 rounded-lg bg-amber-300/8 px-3 py-2 text-xs leading-5 text-amber-100">
+          New subscriptions are locked while TxLINE support reviews the existing activation. Do not submit another transaction.
+        </p>
+      )}
       <div className="mt-4 flex flex-wrap gap-2">
         <button type="button" onClick={() => void connectWallet()} disabled={!configured || busy} className="rounded-lg bg-[#a9ff6a] px-3 py-2 text-xs font-bold text-[#07110e] disabled:cursor-not-allowed disabled:opacity-40">{wallet ? "Phantom connected" : "Connect Phantom"}</button>
-        <button type="button" onClick={() => void subscribeAndActivate()} disabled={!configured || !wallet || busy} className="rounded-lg border border-emerald-100/20 px-3 py-2 text-xs font-bold text-emerald-50 disabled:cursor-not-allowed disabled:opacity-40">Activate free Devnet access</button>
+        <button type="button" onClick={() => void subscribeAndActivate()} disabled={!status?.canSubscribe || !wallet || busy || Boolean(submittedTxSig)} className="rounded-lg border border-emerald-100/20 px-3 py-2 text-xs font-bold text-emerald-50 disabled:cursor-not-allowed disabled:opacity-40">Activate free Devnet access</button>
       </div>
-      <div className="mt-4 grid gap-2 sm:grid-cols-[1fr_auto]">
-        <input aria-label="Existing confirmed Devnet transaction signature" value={existingTxSig} onChange={(event) => setExistingTxSig(event.target.value)} placeholder="Paste existing confirmed Devnet transaction signature" disabled={!configured || busy} className="min-w-0 rounded-lg border border-emerald-100/15 bg-black/15 px-3 py-2 text-xs text-emerald-50 placeholder:text-emerald-100/35 disabled:opacity-40" />
-        <button type="button" onClick={() => void recoverExistingSubscription()} disabled={!configured || !wallet || !existingTxSig.trim() || busy} className="rounded-lg border border-amber-200/25 px-3 py-2 text-xs font-bold text-amber-100 disabled:cursor-not-allowed disabled:opacity-40">Recover existing subscription</button>
-      </div>
-      <p className="mt-2 text-[11px] leading-4 text-emerald-50/45">Recovery signs only an activation message for a confirmed Devnet subscription; it does not submit another transaction.</p>
-      <p className="mt-3 text-xs text-emerald-50/55">{phase}{wallet ? ` ? ${wallet.slice(0, 4)}?${wallet.slice(-4)}` : ""}</p>
+      {canRetryLocalSave && (
+        <button type="button" onClick={() => void retryLocalCredentialSave()} disabled={busy} className="mt-3 rounded-lg border border-amber-200/25 px-3 py-2 text-xs font-bold text-amber-100 disabled:cursor-not-allowed disabled:opacity-40">
+          Retry local credential save
+        </button>
+      )}
+      {submittedTxSig && (
+        <p className="mt-3 text-[11px] leading-4 text-amber-100/75">
+          Subscription transaction submitted: {submittedTxSig.slice(0, 5)}...{submittedTxSig.slice(-5)}. Do not submit another transaction.
+        </p>
+      )}
+      <p className="mt-3 text-xs text-emerald-50/55">{phase}{wallet ? ` | ${wallet.slice(0, 4)}...${wallet.slice(-4)}` : ""}</p>
       {error && <p role="alert" className="mt-3 rounded-lg bg-rose-300/8 px-3 py-2 text-xs leading-5 text-rose-100">{error}</p>}
     </section>
   );
