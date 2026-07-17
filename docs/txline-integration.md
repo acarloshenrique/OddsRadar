@@ -31,6 +31,17 @@ npm run txline:validate
 
 The command requires TXLINE_MODE=live, an explicit network, and both credentials. It checks up to five candidate fixtures by default, preferring recent fixtures. Set TXLINE_DIAGNOSTIC_FIXTURE_ID to validate a known fixture directly.
 
+## Local Phantom Devnet onboarding
+
+The `/` page exposes a development-only helper for the free TxLINE Devnet tier. It is disabled unless `.env.local` contains:
+
+~~~dotenv
+TXLINE_NETWORK=devnet
+TXLINE_SOLANA_RPC_URL=<your QuickNode Solana Devnet HTTPS URL>
+~~~
+
+The browser connects to Phantom, which signs the subscription transaction and the activation message. The server verifies confirmation, activates against the official Devnet host, and saves `TXLINE_MODE`, `TXLINE_NETWORK`, `TXLINE_GUEST_JWT`, and `TXLINE_API_TOKEN` in the gitignored `.env.local`. Restart the dev server after completion. The route rejects non-development execution and never accepts a recovery phrase or private key.
+
 The JSON output includes only the network, API host, fixture identity, record counts, timestamps, and latency. It never includes credentials, authorization headers, or raw provider payloads. A non-zero exit code means homologation has not completed.
 
 ## Error categories

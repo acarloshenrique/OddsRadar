@@ -9,6 +9,7 @@ import { MovementAlert } from "@/components/MovementAlert";
 import { OddsTable } from "@/components/OddsTable";
 import { ProbabilityShiftCard } from "@/components/ProbabilityShiftCard";
 import { SafetyNote } from "@/components/SafetyNote";
+import { TxLineDevnetOnboarding } from "@/components/TxLineDevnetOnboarding";
 import type {
   Fixture,
   MovementAnalysis,
@@ -216,6 +217,7 @@ export default function HomePage() {
           <DashboardSkeleton />
         )}
 
+        <TxLineDevnetOnboarding />
         <footer className="mt-8 border-t border-emerald-100/8 pt-6">
           <SafetyNote />
           <div className="mt-5 flex flex-col justify-between gap-2 text-[10px] uppercase tracking-[0.14em] text-emerald-100/25 sm:flex-row">
