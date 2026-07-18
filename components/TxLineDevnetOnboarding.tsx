@@ -212,46 +212,117 @@ export function TxLineDevnetOnboarding() {
   }
 
   const configured = status?.enabled;
-  const badgeLabel = status?.liveCredentialsPresent
-    ? "Live"
-    : status?.canSubscribe
-      ? "Armed"
-      : configured
-        ? "Locked"
+  const liveReady = Boolean(status?.liveCredentialsPresent);
+  const activationLabel = liveReady
+    ? "Connected"
+    : configured && !status?.canSubscribe
+      ? "Support pending"
+      : status?.canSubscribe
+        ? "Devnet optional"
         : "Needs RPC";
+
   return (
-    <section className="glass-panel mt-5 rounded-2xl p-4" aria-label="TxLINE Devnet onboarding">
+    <section className="glass-panel mt-5 rounded-2xl p-4" aria-label="TxLINE integration status">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <p className="text-sm font-semibold text-white">TxLINE Devnet setup</p>
-          <p className="mt-1 text-xs leading-5 text-emerald-50/55">Local-only. Phantom signs; this app never receives your recovery phrase or private key.</p>
+          <p className="text-sm font-semibold text-white">TxLINE integration</p>
+          <p className="mt-1 text-xs leading-5 text-emerald-50/55">
+            Typed snapshot adapter with an explicit, reproducible replay path.
+          </p>
         </div>
-        <span className={`rounded-full px-2.5 py-1 text-[10px] font-bold uppercase tracking-[0.14em] ${status?.liveCredentialsPresent ? "bg-emerald-300/10 text-emerald-100" : "bg-amber-300/10 text-amber-100"}`}>
-          {badgeLabel}
+        <span className={`rounded-full px-2.5 py-1 text-[10px] font-bold uppercase tracking-[0.14em] ${liveReady ? "bg-emerald-300/10 text-emerald-100" : "bg-sky-300/10 text-sky-100"}`}>
+          {liveReady ? "Provider live" : "Replay ready"}
         </span>
       </div>
-      {!configured && <p className="mt-3 text-xs leading-5 text-amber-100/75">Add TXLINE_NETWORK=devnet and your QuickNode Devnet HTTP URL as TXLINE_SOLANA_RPC_URL in .env.local, then restart npm run dev.</p>}
-      {configured && !status?.liveCredentialsPresent && !status?.canSubscribe && (
-        <p className="mt-3 rounded-lg bg-amber-300/8 px-3 py-2 text-xs leading-5 text-amber-100">
-          New subscriptions are locked while TxLINE support reviews the existing activation. Do not submit another transaction.
-        </p>
-      )}
-      <div className="mt-4 flex flex-wrap gap-2">
-        <button type="button" onClick={() => void connectWallet()} disabled={!configured || busy} className="rounded-lg bg-[#a9ff6a] px-3 py-2 text-xs font-bold text-[#07110e] disabled:cursor-not-allowed disabled:opacity-40">{wallet ? "Phantom connected" : "Connect Phantom"}</button>
-        <button type="button" onClick={() => void subscribeAndActivate()} disabled={!status?.canSubscribe || !wallet || busy || Boolean(submittedTxSig)} className="rounded-lg border border-emerald-100/20 px-3 py-2 text-xs font-bold text-emerald-50 disabled:cursor-not-allowed disabled:opacity-40">Activate free Devnet access</button>
+
+      <div className="mt-4 grid gap-2 sm:grid-cols-3">
+        <StatusItem label="Adapter" value="Ready" tone="green" />
+        <StatusItem
+          label="Data path"
+          value={liveReady ? "TxLINE snapshots" : "Illustrative replay"}
+          tone={liveReady ? "green" : "blue"}
+        />
+        <StatusItem
+          label="Devnet activation"
+          value={activationLabel}
+          tone={liveReady ? "green" : "neutral"}
+        />
       </div>
-      {canRetryLocalSave && (
-        <button type="button" onClick={() => void retryLocalCredentialSave()} disabled={busy} className="mt-3 rounded-lg border border-amber-200/25 px-3 py-2 text-xs font-bold text-amber-100 disabled:cursor-not-allowed disabled:opacity-40">
-          Retry local credential save
-        </button>
-      )}
-      {submittedTxSig && (
-        <p className="mt-3 text-[11px] leading-4 text-amber-100/75">
-          Subscription transaction submitted: {submittedTxSig.slice(0, 5)}...{submittedTxSig.slice(-5)}. Do not submit another transaction.
-        </p>
-      )}
-      <p className="mt-3 text-xs text-emerald-50/55">{phase}{wallet ? ` | ${wallet.slice(0, 4)}...${wallet.slice(-4)}` : ""}</p>
-      {error && <p role="alert" className="mt-3 rounded-lg bg-rose-300/8 px-3 py-2 text-xs leading-5 text-rose-100">{error}</p>}
+
+      <details className="mt-4 rounded-xl border border-emerald-100/10 bg-black/10">
+        <summary className="cursor-pointer px-3 py-2.5 text-xs font-semibold text-emerald-50/70">
+          Developer onboarding controls
+        </summary>
+        <div className="border-t border-emerald-100/8 px-3 pb-3">
+          <p className="mt-3 text-xs leading-5 text-emerald-50/55">
+            Local-only. Phantom signs; this app never receives your recovery phrase or private key.
+          </p>
+          {!configured && (
+            <p className="mt-3 text-xs leading-5 text-amber-100/75">
+              Add the Devnet RPC settings to .env.local, then restart npm run dev.
+            </p>
+          )}
+          {configured && !liveReady && !status?.canSubscribe && (
+            <p className="mt-3 rounded-lg bg-amber-300/8 px-3 py-2 text-xs leading-5 text-amber-100">
+              The confirmed activation is under TxLINE support review. New subscription
+              transactions remain safety-locked.
+            </p>
+          )}
+          <div className="mt-4 flex flex-wrap gap-2">
+            <button type="button" onClick={() => void connectWallet()} disabled={!configured || busy} className="rounded-lg bg-[#a9ff6a] px-3 py-2 text-xs font-bold text-[#07110e] disabled:cursor-not-allowed disabled:opacity-40">
+              {wallet ? "Phantom connected" : "Connect Phantom"}
+            </button>
+            <button type="button" onClick={() => void subscribeAndActivate()} disabled={!status?.canSubscribe || !wallet || busy || Boolean(submittedTxSig)} className="rounded-lg border border-emerald-100/20 px-3 py-2 text-xs font-bold text-emerald-50 disabled:cursor-not-allowed disabled:opacity-40">
+              Activate free Devnet access
+            </button>
+          </div>
+          {canRetryLocalSave && (
+            <button type="button" onClick={() => void retryLocalCredentialSave()} disabled={busy} className="mt-3 rounded-lg border border-amber-200/25 px-3 py-2 text-xs font-bold text-amber-100 disabled:cursor-not-allowed disabled:opacity-40">
+              Retry local credential save
+            </button>
+          )}
+          {submittedTxSig && (
+            <p className="mt-3 text-[11px] leading-4 text-amber-100/75">
+              Subscription transaction submitted: {submittedTxSig.slice(0, 5)}...
+              {submittedTxSig.slice(-5)}. Do not submit another transaction.
+            </p>
+          )}
+          <p className="mt-3 text-xs text-emerald-50/55">
+            {phase}{wallet ? ` | ${wallet.slice(0, 4)}...${wallet.slice(-4)}` : ""}
+          </p>
+          {error && (
+            <p role="alert" className="mt-3 rounded-lg bg-rose-300/8 px-3 py-2 text-xs leading-5 text-rose-100">
+              {error}
+            </p>
+          )}
+        </div>
+      </details>
     </section>
+  );
+}
+
+function StatusItem({
+  label,
+  value,
+  tone,
+}: {
+  label: string;
+  value: string;
+  tone: "green" | "blue" | "neutral";
+}) {
+  const valueColor =
+    tone === "green"
+      ? "text-[#a9ff6a]"
+      : tone === "blue"
+        ? "text-sky-200"
+        : "text-emerald-50/70";
+
+  return (
+    <div className="rounded-xl border border-emerald-100/8 bg-black/10 px-3 py-2.5">
+      <p className="text-[9px] font-semibold uppercase tracking-[0.14em] text-emerald-100/35">
+        {label}
+      </p>
+      <p className={`mt-1 text-xs font-semibold ${valueColor}`}>{value}</p>
+    </div>
   );
 }

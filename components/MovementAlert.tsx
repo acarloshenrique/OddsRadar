@@ -24,7 +24,7 @@ export function MovementAlert({ insight, loading }: { insight: OddsRadarInsight 
             </p>
           </div>
           <span className="text-[9px] uppercase tracking-[0.14em] text-emerald-100/35">
-            {insight.metadata.generated_by === "openai" ? "AI composed" : "Safe fallback"}
+            {insight.metadata.generated_by === "openai" ? "AI composed" : "Deterministic agent"}
           </span>
         </div>
 

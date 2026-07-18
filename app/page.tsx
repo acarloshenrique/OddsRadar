@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { DataSourceBadge } from "@/components/DataSourceBadge";
+import { DemoControlPanel } from "@/components/DemoControlPanel";
 import { MatchSelector } from "@/components/MatchSelector";
 import { MatchStatusCard } from "@/components/MatchStatusCard";
 import { MovementAlert } from "@/components/MovementAlert";
@@ -11,6 +12,7 @@ import { ProbabilityShiftCard } from "@/components/ProbabilityShiftCard";
 import { SafetyNote } from "@/components/SafetyNote";
 import { TxLineDevnetOnboarding } from "@/components/TxLineDevnetOnboarding";
 import type {
+  DemoScenario,
   Fixture,
   MovementAnalysis,
   OddsRadarInsight,
@@ -20,6 +22,7 @@ import type {
 } from "@/lib/schemas";
 
 type FixturesResponse = { data: Fixture[]; source: SourceMetadata };
+type DemoScenarioResponse = { scenario: DemoScenario };
 type AnalysisResponse = { analysis: MovementAnalysis };
 type InsightResponse = { insight: OddsRadarInsight };
 
@@ -43,6 +46,9 @@ export default function HomePage() {
   const [loadingMatch, setLoadingMatch] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [refreshToken, setRefreshToken] = useState(0);
+  const [demoScenario, setDemoScenario] = useState<DemoScenario | null>(null);
+  const [demoFrame, setDemoFrame] = useState(0);
+  const [demoPlaying, setDemoPlaying] = useState(false);
   const matchRequestSequence = useRef(0);
 
   useEffect(() => {
@@ -71,6 +77,36 @@ export default function HomePage() {
 
   useEffect(() => {
     if (!selectedId) return;
+    let active = true;
+    setDemoScenario(null);
+    setDemoFrame(0);
+    setDemoPlaying(false);
+    fetchJson<DemoScenarioResponse>(`/api/demo/${encodeURIComponent(selectedId)}`)
+      .then((result) => {
+        if (active) setDemoScenario(result.scenario);
+      })
+      .catch(() => {
+        if (active) setDemoScenario(null);
+      });
+    return () => {
+      active = false;
+    };
+  }, [selectedId]);
+
+  useEffect(() => {
+    if (!demoPlaying || !demoScenario || loadingMatch) return;
+    if (demoFrame >= demoScenario.frames.length - 1) {
+      setDemoPlaying(false);
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      setDemoFrame((current) => current + 1);
+    }, 4_000);
+    return () => window.clearTimeout(timer);
+  }, [demoFrame, demoPlaying, demoScenario, loadingMatch]);
+
+  useEffect(() => {
+    if (!selectedId) return;
     const requestSequence = ++matchRequestSequence.current;
     const isCurrentRequest = () => requestSequence === matchRequestSequence.current;
 
@@ -79,9 +115,10 @@ export default function HomePage() {
       setError(null);
       setInsight(null);
       try {
+        const frameQuery = demoScenario ? `?frame=${demoFrame}` : "";
         const [odds, score] = await Promise.all([
-          fetchJson<OddsSnapshot>(`/api/odds/${encodeURIComponent(selectedId)}`),
-          fetchJson<ScoreSnapshot>(`/api/scores/${encodeURIComponent(selectedId)}`),
+          fetchJson<OddsSnapshot>(`/api/odds/${encodeURIComponent(selectedId)}${frameQuery}`),
+          fetchJson<ScoreSnapshot>(`/api/scores/${encodeURIComponent(selectedId)}${frameQuery}`),
         ]);
         if (!isCurrentRequest()) return;
         const merged: OddsSnapshot = {
@@ -132,7 +169,7 @@ export default function HomePage() {
     return () => {
       if (isCurrentRequest()) matchRequestSequence.current += 1;
     };
-  }, [selectedId, refreshToken]);
+  }, [demoFrame, demoScenario, refreshToken, selectedId]);
 
   const selectedFixture = useMemo(
     () => snapshot?.fixture ?? fixtures.find((fixture) => fixture.id === selectedId) ?? null,
@@ -173,8 +210,25 @@ export default function HomePage() {
               See the match behind <span className="text-[#a9ff6a]">the movement.</span>
             </h1>
             <p className="mt-5 max-w-2xl text-sm leading-6 text-emerald-50/55 sm:text-base">
-              Monitor the FIFA World Cup Final and bronze match through concise, evidence-backed price intelligence powered by TxLINE.
+              Explain World Cup market movement with deterministic probability math, evidence-bound AI, and a live-ready TxLINE adapter.
             </p>
+            <div className="mt-6 grid max-w-2xl gap-2 sm:grid-cols-3">
+              {[
+                ["01", "Deterministic math"],
+                ["02", "Evidence-bound agent"],
+                ["03", "TxLINE-ready adapter"],
+              ].map(([number, label]) => (
+                <div
+                  key={number}
+                  className="flex items-center gap-2 rounded-lg border border-emerald-100/8 bg-white/[0.02] px-3 py-2"
+                >
+                  <span className="font-mono text-[9px] font-bold text-[#a9ff6a]">{number}</span>
+                  <span className="text-[10px] font-semibold uppercase tracking-[0.1em] text-emerald-50/55">
+                    {label}
+                  </span>
+                </div>
+              ))}
+            </div>
           </div>
 
           <div className="glass-panel rounded-2xl p-4">
@@ -186,6 +240,9 @@ export default function HomePage() {
                 setSelectedId(fixtureId);
                 setSnapshot(null);
                 setAnalysis(null);
+                setDemoFrame(0);
+                setDemoPlaying(false);
+                setDemoScenario(null);
               }}
             />
             {source?.warning && (
@@ -196,19 +253,45 @@ export default function HomePage() {
           </div>
         </section>
 
+
         {error && (
           <div role="alert" className="mb-5 rounded-xl border border-rose-300/20 bg-rose-300/8 px-4 py-3 text-sm text-rose-100">
             {error}
           </div>
         )}
 
+        {demoScenario && (
+          <DemoControlPanel
+            scenario={demoScenario}
+            activeFrame={demoFrame}
+            playing={demoPlaying}
+            loading={loadingMatch}
+            onSelectFrame={(frame) => {
+              setDemoPlaying(false);
+              setDemoFrame(frame);
+            }}
+            onTogglePlay={() => {
+              if (demoPlaying) {
+                setDemoPlaying(false);
+                return;
+              }
+              if (demoFrame >= demoScenario.frames.length - 1) setDemoFrame(0);
+              setDemoPlaying(true);
+            }}
+            onRestart={() => {
+              setDemoPlaying(false);
+              setDemoFrame(0);
+            }}
+          />
+        )}
+
         {selectedFixture && snapshot && analysis ? (
           <div className="grid items-start gap-5 lg:grid-cols-[.9fr_1.1fr]">
-            <div className="space-y-5">
+            <div className="min-w-0 space-y-5">
               <MatchStatusCard fixture={selectedFixture} />
               <OddsTable previous={snapshot.previous_odds} current={snapshot.current_odds} />
             </div>
-            <div className="space-y-5">
+            <div className="min-w-0 space-y-5">
               <ProbabilityShiftCard analysis={analysis} />
               <MovementAlert insight={insight} loading={loadingMatch} />
             </div>

@@ -1,35 +1,53 @@
 # OddsRadar Agent — 90-second demo script
 
-## 0–15 seconds — Problem
+## Before the clock starts
 
-“Live football markets move every second, but most screens only show changing numbers. They do not explain what changed, how large the movement was, or which evidence supports the interpretation.”
+- Run with `TXLINE_MODE=mock`.
+- Open `http://localhost:3000`.
+- Keep **Spain vs Argentina — Final** selected.
+- Confirm the badge reads **Illustrative replay** and the TxLINE card reads **Replay ready**.
 
-Show the OddsRadar landing view and the visible data-source badge.
+## 0–12 seconds — Problem
 
-## 15–30 seconds — Select the match
+"Markets move every second, but most products only show another number. OddsRadar explains what changed, how large it was, and exactly which evidence supports the alert."
 
-Select **World Cup Final - Match 104**. Point out the official kickoff, scheduled status, scenario warning, previous odds, and current odds. Then switch to **Third Place - Match 103**.
+Point to the headline and the three proof chips: deterministic math, evidence-bound agent, and TxLINE-ready adapter.
 
-“The same interface works in mock mode for a reliable demo and in live mode through TxLINE snapshots.”
+## 12–25 seconds — Transparent scenario
 
-## 30–52 seconds — Deterministic calculation
+"The finalists and match schedule are current. For judging, the market sequence is an explicitly labelled illustrative replay — deterministic, reproducible, and available without an account."
 
-Show the implied probability card.
+Point to **Illustrative replay**, the disclaimer, and the four replay frames.
 
-"The two fixture slots come from FIFA's official schedule. In mock mode, OddsRadar processes illustrative 1X2 snapshots so the probability normalization and movement detector can be demonstrated without presenting unsupported market prices as live data."
+## 25–52 seconds — Run the signal
 
-## 52–72 seconds — Explainable agent
+Click **Run replay**.
 
-Show the alert card.
+1. At **Opening baseline**, point to the 1X2 prices.
+2. At **Spain opener**, point to the score, critical movement, and largest probability shift.
+3. At **Argentina equalizer**, point to the market resetting from new evidence.
 
-“The OddsRadar Agent receives those calculated facts plus the confirmed match context. It produces a concise explanation, displays the exact fields used, and reports confidence. The model does not calculate values or execute external actions.”
+"The math, severity, and evidence are computed before any language model runs. The same frame always produces the same signal."
 
-## 72–84 seconds — Safety and resilience
+## 52–70 seconds — Explainable agent
 
-Point to the safety note and source badge.
+Point to **Agent alert**, **What changed**, **Why it matters**, **Evidence used**, and confidence.
 
-“Every response is informational. If the model fails, a deterministic explanation is returned. If TxLINE is unavailable, the app declares the mock fallback instead of silently changing sources.”
+"The explanation is bounded by calculated facts. If an AI provider is absent, the deterministic agent still produces the complete, grounded explanation."
 
-## 84–90 seconds — Close
+## 70–82 seconds — TxLINE readiness
 
-“OddsRadar turns live football odds movement into explainable match intelligence — powered by TxLINE and designed for fans, analysts, and data products.”
+Point to the compact **TxLINE integration** card.
+
+"The typed TxLINE snapshot adapter is ready. Provider activation is still under support review, so the product declares the replay path instead of pretending it is live. Switching to live data is configuration, not a rewrite."
+
+## 82–90 seconds — Close
+
+"OddsRadar turns fast market movement into auditable match intelligence: explainable for users, reliable for builders, and ready for TxLINE."
+
+## Judge questions
+
+- **Is this live market data?** No. The current run is an explicitly labelled illustrative replay. The adapter supports live TxLINE snapshots once provider credentials activate.
+- **Does the LLM calculate the probabilities?** No. Pure deterministic functions calculate probabilities, deltas, overround, and severity.
+- **Can I test without a wallet or paid account?** Yes. Start the app in mock mode and run either four-frame scenario.
+- **What happens when a provider fails?** The source change is visible and the app falls back to the versioned replay.

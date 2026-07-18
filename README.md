@@ -98,6 +98,7 @@ See [docs/architecture.md](docs/architecture.md) for module boundaries, data lin
 
 - Responsive match intelligence dashboard
 - Two focused World Cup fixtures: Match 104 Final and Match 103 Third Place
+- Versioned four-frame illustrative replay with manual and automatic playback
 - TxLINE fixture, odds, and score snapshot adapter
 - Historical `asOf` comparison point
 - Raw and normalized implied probabilities
@@ -187,7 +188,7 @@ Never prefix TxLINE or OpenAI credentials with `NEXT_PUBLIC_`.
 TXLINE_MODE=mock
 ```
 
-Mock mode is the default and requires no wallet, TxLINE credentials, or model key. It contains the official Match 103/104 schedule verified on 15 July 2026. Because Match 102 is still pending, its winner/runner-up labels and all mock odds are explicitly presented as illustrative.
+Mock mode is the default and requires no wallet, TxLINE credentials, or model key. It contains the World Cup finalists, third-place teams, and Match 103/104 schedule verified on 18 July 2026. All odds, events, scores, and minute-by-minute states in the four-frame scenarios are explicitly presented as an illustrative replay, not a record or prediction.
 
 ### Live mode
 
@@ -217,6 +218,7 @@ The command fails closed when configuration is missing or networks are mixed. It
 | Endpoint | Purpose |
 | --- | --- |
 | `GET /api/fixtures` | Normalized fixture list from mock or TxLINE |
+| `GET /api/demo/{fixtureId}` | Versioned replay descriptor for judge-safe evaluation |
 | `GET /api/odds/{fixtureId}` | Previous/current 1X2 odds snapshot |
 | `GET /api/scores/{fixtureId}` | Latest score and event context |
 | `POST /api/analyze-movement` | Deterministic probabilities, deltas, and severity |
@@ -226,11 +228,11 @@ The command fails closed when configuration is missing or networks are mixed. It
 
 1. Start in mock mode.
 2. Select the World Cup Final, Match 104.
-3. Show the official kickoff slot and the visible illustrative-odds warning.
-4. Show the normalized 1X2 probability movement and deterministic severity.
-5. Switch to the third-place match, Match 103, and compare its movement.
-6. Show the evidence fields, source badge, and permanent safety note.
-7. Repeat with TxLINE live credentials after provisioning to replace scenario odds.
+3. Show the visible **Illustrative replay** badge and scenario disclaimer.
+4. Click **Run replay** to advance through baseline, goal, equalizer, and pressure frames.
+5. Show the score context, normalized movement, deterministic severity, and evidence-backed explanation update at every frame.
+6. Point to the compact TxLINE integration status and permanent safety note.
+7. Optionally switch to Match 103 and replay the second scenario.
 
 See [docs/demo-script.md](docs/demo-script.md) for the 90-second script and [docs/pitch.md](docs/pitch.md) for the 60-second pitch.
 

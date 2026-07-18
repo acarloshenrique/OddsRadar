@@ -28,6 +28,24 @@ export const SourceMetadataSchema = z.object({
   fallback_used: z.boolean(),
   warning: z.string().optional(),
   network: z.enum(["mainnet", "devnet"]).optional(),
+  data_classification: z.enum(["provider_live", "illustrative_replay"]).optional(),
+  scenario_id: z.string().min(1).optional(),
+  frame_id: z.string().min(1).optional(),
+});
+
+export const DemoFrameDescriptorSchema = z.object({
+  id: z.string().min(1),
+  label: z.string().min(1),
+  clock: z.string().min(1),
+  narrative: z.string().min(1),
+});
+
+export const DemoScenarioSchema = z.object({
+  id: z.string().min(1),
+  fixture_id: z.string().min(1),
+  title: z.string().min(1),
+  disclaimer: z.string().min(1),
+  frames: z.array(DemoFrameDescriptorSchema).min(2),
 });
 
 export const OddsSnapshotSchema = z.object({
@@ -152,6 +170,8 @@ export type Severity = z.infer<typeof SeveritySchema>;
 export type DecimalOdds = z.infer<typeof DecimalOddsSchema>;
 export type Fixture = z.infer<typeof FixtureSchema>;
 export type SourceMetadata = z.infer<typeof SourceMetadataSchema>;
+export type DemoFrameDescriptor = z.infer<typeof DemoFrameDescriptorSchema>;
+export type DemoScenario = z.infer<typeof DemoScenarioSchema>;
 export type OddsSnapshot = z.infer<typeof OddsSnapshotSchema>;
 export type ScoreSnapshot = z.infer<typeof ScoreSnapshotSchema>;
 export type ProbabilitySet = z.infer<typeof ProbabilitySetSchema>;

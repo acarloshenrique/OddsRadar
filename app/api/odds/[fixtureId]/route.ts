@@ -7,14 +7,16 @@ import { getOdds } from "@/lib/txline";
 export const dynamic = "force-dynamic";
 
 export async function GET(
-  _request: Request,
+  request: Request,
   { params }: { params: Promise<{ fixtureId: string }> },
 ) {
   const requestId = createRequestId();
   const startedAt = performance.now();
   try {
     const { fixtureId } = await params;
-    const snapshot = await getOdds(fixtureId);
+    const requestedFrame = Number.parseInt(new URL(request.url).searchParams.get("frame") ?? "0", 10);
+    const demoFrame = Number.isInteger(requestedFrame) ? requestedFrame : 0;
+    const snapshot = await getOdds(fixtureId, demoFrame);
     logEvent("info", {
       request_id: requestId,
       workflow: "odds_snapshot",

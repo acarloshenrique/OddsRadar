@@ -77,6 +77,7 @@ function liveSource(warning?: string): SourceMetadata {
     mode: "live",
     provider: "TxLINE",
     fetched_at: new Date().toISOString(),
+    data_classification: "provider_live",
     fallback_used: false,
     network: network(),
     ...(warning ? { warning } : {}),
@@ -122,16 +123,24 @@ function fallbackMessage(error: unknown): string {
   return `Live TxLINE unavailable; mock data returned. ${detail}`;
 }
 
-function defaultMockOdds(fixtureId: string, warning: string): OddsSnapshot {
-  const base = getMockOdds("fixture_mock_001", warning);
+function defaultMockOdds(
+  fixtureId: string,
+  warning: string,
+  demoFrame = 0,
+): OddsSnapshot {
+  const base = getMockOdds("fixture_mock_001", warning, demoFrame);
   if (!base) throw new Error("Default mock odds are unavailable.");
   return fixtureId === "fixture_mock_001"
     ? base
     : { ...base, fixture: { ...base.fixture, id: fixtureId } };
 }
 
-function defaultMockScore(fixtureId: string, warning: string): ScoreSnapshot {
-  const base = getMockScore("fixture_mock_001", warning);
+function defaultMockScore(
+  fixtureId: string,
+  warning: string,
+  demoFrame = 0,
+): ScoreSnapshot {
+  const base = getMockScore("fixture_mock_001", warning, demoFrame);
   if (!base) throw new Error("Default mock score is unavailable.");
   return fixtureId === "fixture_mock_001"
     ? base
@@ -279,9 +288,9 @@ export async function getFixtures(): Promise<{ data: Fixture[]; source: SourceMe
   }
 }
 
-export async function getOdds(fixtureId: string): Promise<OddsSnapshot> {
+export async function getOdds(fixtureId: string, demoFrame = 0): Promise<OddsSnapshot> {
   if (mode() === "mock") {
-    const mock = getMockOdds(fixtureId);
+    const mock = getMockOdds(fixtureId, undefined, demoFrame);
     if (!mock) throw new TxLineProviderError(`Fixture ${fixtureId} was not found.`);
     return mock;
   }
@@ -325,7 +334,7 @@ export async function getOdds(fixtureId: string): Promise<OddsSnapshot> {
       source: liveSource(warning),
     };
   } catch (error) {
-    return defaultMockOdds(fixtureId, fallbackMessage(error));
+    return defaultMockOdds(fixtureId, fallbackMessage(error), demoFrame);
   }
 }
 
@@ -349,9 +358,9 @@ async function getLiveScore(
   return normalizeScoreRecord(latest, context.fixture, context.participant1IsHome);
 }
 
-export async function getScore(fixtureId: string): Promise<ScoreSnapshot> {
+export async function getScore(fixtureId: string, demoFrame = 0): Promise<ScoreSnapshot> {
   if (mode() === "mock") {
-    const mock = getMockScore(fixtureId);
+    const mock = getMockScore(fixtureId, undefined, demoFrame);
     if (!mock) throw new TxLineProviderError(`Fixture ${fixtureId} was not found.`);
     return mock;
   }
@@ -359,6 +368,6 @@ export async function getScore(fixtureId: string): Promise<ScoreSnapshot> {
   try {
     return await getLiveScore(fixtureId);
   } catch (error) {
-    return defaultMockScore(fixtureId, fallbackMessage(error));
+    return defaultMockScore(fixtureId, fallbackMessage(error), demoFrame);
   }
 }
