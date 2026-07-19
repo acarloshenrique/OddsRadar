@@ -5,6 +5,7 @@ import type {
   ProbabilityCalculation,
   ProbabilitySet,
 } from "@/lib/schemas";
+import { classifyMovement } from "@/lib/movement";
 
 const OUTCOMES: Outcome[] = ["home", "draw", "away"];
 
@@ -14,8 +15,8 @@ function round(value: number, digits = 6): number {
 }
 
 export function impliedProbability(decimalOdd: number): number {
-  if (!Number.isFinite(decimalOdd) || decimalOdd <= 0) {
-    throw new RangeError("Decimal odds must be a finite number greater than zero.");
+  if (!Number.isFinite(decimalOdd) || decimalOdd <= 1) {
+    throw new RangeError("Decimal odds must be a finite number greater than one.");
   }
 
   return 1 / decimalOdd;
@@ -100,14 +101,7 @@ export function calculateMovementAnalysis(
     movement: {
       movement_score: round(movementScore),
       movement_score_pp: round(movementScorePp, 2),
-      severity:
-        movementScorePp < 3
-          ? "low"
-          : movementScorePp < 8
-            ? "moderate"
-            : movementScorePp < 15
-              ? "high"
-              : "critical",
+      severity: classifyMovement(movementScorePp),
       largest_shift: {
         outcome: largest.outcome,
         from: round(largest.from),

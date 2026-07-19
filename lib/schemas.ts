@@ -4,20 +4,32 @@ export const OutcomeSchema = z.enum(["home", "draw", "away"]);
 export const SeveritySchema = z.enum(["low", "moderate", "high", "critical"]);
 export const ConfidenceSchema = z.enum(["low", "medium", "high"]);
 
+const CONTROL_CHARACTERS = /[\u0000-\u001F\u007F-\u009F]/u;
+
+function boundedText(minimum: number, maximum: number) {
+  return z
+    .string()
+    .min(minimum)
+    .max(maximum)
+    .refine((value) => !CONTROL_CHARACTERS.test(value), {
+      message: "Control characters are not allowed.",
+    });
+}
+
 export const DecimalOddsSchema = z.object({
-  home: z.number().positive().finite(),
-  draw: z.number().positive().finite(),
-  away: z.number().positive().finite(),
+  home: z.number().finite().gt(1),
+  draw: z.number().finite().gt(1),
+  away: z.number().finite().gt(1),
 });
 
 export const FixtureSchema = z.object({
-  id: z.string().min(1),
-  home: z.string().min(1),
-  away: z.string().min(1),
+  id: boundedText(1, 120),
+  home: boundedText(1, 100),
+  away: boundedText(1, 100),
   minute: z.number().int().min(0).max(150),
   score: z.string().regex(/^\d+\s*-\s*\d+$/),
   status: z.enum(["scheduled", "live", "final", "cancelled"]),
-  competition: z.string().min(1).optional(),
+  competition: boundedText(1, 160).optional(),
   kickoff_at: z.string().datetime().optional(),
 });
 
@@ -26,7 +38,7 @@ export const SourceMetadataSchema = z.object({
   provider: z.enum(["Mock", "TxLINE"]),
   fetched_at: z.string().datetime(),
   fallback_used: z.boolean(),
-  warning: z.string().optional(),
+  warning: boundedText(1, 500).optional(),
   network: z.enum(["mainnet", "devnet"]).optional(),
   data_classification: z.enum(["provider_live", "illustrative_replay"]).optional(),
   scenario_id: z.string().min(1).optional(),
@@ -53,13 +65,13 @@ export const OddsSnapshotSchema = z.object({
   market: z.literal("1x2"),
   previous_odds: DecimalOddsSchema,
   current_odds: DecimalOddsSchema,
-  last_event: z.string().nullable(),
+  last_event: boundedText(1, 120).nullable(),
   source: SourceMetadataSchema,
 });
 
 export const ScoreSnapshotSchema = z.object({
   fixture: FixtureSchema,
-  last_event: z.string().nullable(),
+  last_event: boundedText(1, 120).nullable(),
   source: SourceMetadataSchema,
 });
 
@@ -77,9 +89,12 @@ export const ProbabilitySetSchema = z.object({
 export const ProbabilityCalculationSchema = z.object({
   raw: ProbabilitySetSchema,
   normalized: ProbabilitySetSchema,
+  // O overround pode ser negativo (underround): as odds do TxLINE vêm de um book
+  // "demargined" (doc §10, TXStablePriceDemargined), cuja soma de probabilidades
+  // fica em torno de 1 e frequentemente abaixo dela. Aceitar qualquer valor finito.
   overround: z.object({
-    decimal: z.number().nonnegative(),
-    percent: z.number().nonnegative(),
+    decimal: z.number().finite(),
+    percent: z.number().finite(),
   }),
 });
 
@@ -120,7 +135,7 @@ export const GenerateInsightRequestSchema = z.object({
   market: z.literal("1x2"),
   previous_odds: DecimalOddsSchema,
   current_odds: DecimalOddsSchema,
-  last_event: z.string().nullable(),
+  last_event: boundedText(1, 120).nullable(),
   source: SourceMetadataSchema,
   analysis: MovementAnalysisSchema,
 });
@@ -138,7 +153,7 @@ export const OddsRadarInsightContentSchema = z.object({
 });
 
 export const InsightMetadataSchema = z.object({
-  generated_by: z.enum(["openai", "deterministic"]),
+  generated_by: z.enum(["openai", "gemini", "deterministic"]),
   prompt_version: z.literal("oddsradar-agent-v1"),
   model: z.string().nullable(),
   fallback_used: z.boolean(),
@@ -155,6 +170,7 @@ export const ErrorResponseSchema = z.object({
     code: z.enum([
       "validation_error",
       "not_found",
+      "rate_limited",
       "provider_error",
       "policy_blocked",
       "internal_error",

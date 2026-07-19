@@ -52,8 +52,28 @@ describe("insight policy", () => {
       enforceInsightPolicy({ ...safeCandidate, summary: "Place a bet now." }, input),
     ).toThrow(/policy_blocked/);
   });
+  it.each([
+    "Bet on the home team.",
+    "You should bet on the draw.",
+    "Stake 10 on this outcome.",
+    "Cash out now.",
+    "Enter this trade.",
+    "Exit the position.",
+    "I recommend betting on the away team.",
+    "This is a guaranteed profit.",
+    "Voc\u00ea deve apostar no time da casa.",
+    "Fa\u00e7a cash out agora.",
+  ])("blocks expanded recommendation language: %s", (text) => {
+    expect(containsRestrictedLanguage(text)).toBe(true);
+  });
+
 
   it("allows informational market language", () => {
+    expect(containsRestrictedLanguage("The stake level is historical context.")).toBe(false);
+    expect(containsRestrictedLanguage("No outcome is guaranteed.")).toBe(false);
+    expect(containsRestrictedLanguage("This is not guaranteed profit.")).toBe(false);
+    expect(containsRestrictedLanguage("The report describes value bet and green terminology.")).toBe(false);
+    expect(containsRestrictedLanguage("Analysts compare buy and sell activity.")).toBe(false);
     expect(containsRestrictedLanguage("A relevant probability movement was detected.")).toBe(false);
   });
 });

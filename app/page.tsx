@@ -11,9 +11,12 @@ import { OddsTable } from "@/components/OddsTable";
 import { ProbabilityShiftCard } from "@/components/ProbabilityShiftCard";
 import { SafetyNote } from "@/components/SafetyNote";
 import { TxLineDevnetOnboarding } from "@/components/TxLineDevnetOnboarding";
+import { getDemoFrame, getDemoScenario } from "@/lib/demo-data";
+import { deterministicInsight, insightSignature } from "@/lib/insight-deterministic";
+import { calculateMovementAnalysis } from "@/lib/odds";
 import type {
-  DemoScenario,
   Fixture,
+  GenerateInsightRequest,
   MovementAnalysis,
   OddsRadarInsight,
   OddsSnapshot,
@@ -22,9 +25,10 @@ import type {
 } from "@/lib/schemas";
 
 type FixturesResponse = { data: Fixture[]; source: SourceMetadata };
-type DemoScenarioResponse = { scenario: DemoScenario };
 type AnalysisResponse = { analysis: MovementAnalysis };
 type InsightResponse = { insight: OddsRadarInsight };
+type ScoreResponse = ScoreSnapshot;
+type InsightCacheEntry = { signature: string; insight: OddsRadarInsight };
 
 async function fetchJson<T>(url: string, options?: RequestInit): Promise<T> {
   const response = await fetch(url, options);
@@ -38,18 +42,28 @@ async function fetchJson<T>(url: string, options?: RequestInit): Promise<T> {
 export default function HomePage() {
   const [fixtures, setFixtures] = useState<Fixture[]>([]);
   const [selectedId, setSelectedId] = useState("");
-  const [snapshot, setSnapshot] = useState<OddsSnapshot | null>(null);
+  const [oddsSnapshot, setOddsSnapshot] = useState<OddsSnapshot | null>(null);
+  const [scoreSnapshot, setScoreSnapshot] = useState<ScoreSnapshot | null>(null);
   const [analysis, setAnalysis] = useState<MovementAnalysis | null>(null);
   const [insight, setInsight] = useState<OddsRadarInsight | null>(null);
   const [source, setSource] = useState<SourceMetadata | null>(null);
   const [loadingFixtures, setLoadingFixtures] = useState(true);
-  const [loadingMatch, setLoadingMatch] = useState(false);
+  const [loadingOdds, setLoadingOdds] = useState(false);
+  const [loadingAnalysis, setLoadingAnalysis] = useState(false);
+  const [loadingInsight, setLoadingInsight] = useState(false);
+  const [loadingScore, setLoadingScore] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [refreshToken, setRefreshToken] = useState(0);
-  const [demoScenario, setDemoScenario] = useState<DemoScenario | null>(null);
-  const [demoFrame, setDemoFrame] = useState(0);
+  const [oddsRefreshToken, setOddsRefreshToken] = useState(0);
+  const [analysisRefreshToken, setAnalysisRefreshToken] = useState(0);
+  const [insightRefreshToken, setInsightRefreshToken] = useState(0);
+  const [scoreRefreshToken, setScoreRefreshToken] = useState(0);
+  const [demoActiveFrame, setDemoActiveFrame] = useState(0);
   const [demoPlaying, setDemoPlaying] = useState(false);
-  const matchRequestSequence = useRef(0);
+  const oddsRequestSequence = useRef(0);
+  const analysisRequestSequence = useRef(0);
+  const insightRequestSequence = useRef(0);
+  const scoreRequestSequence = useRef(0);
+  const insightCacheRef = useRef<Map<string, InsightCacheEntry>>(new Map());
 
   useEffect(() => {
     let active = true;
@@ -75,106 +89,312 @@ export default function HomePage() {
     };
   }, []);
 
-  useEffect(() => {
-    if (!selectedId) return;
-    let active = true;
-    setDemoScenario(null);
-    setDemoFrame(0);
-    setDemoPlaying(false);
-    fetchJson<DemoScenarioResponse>(`/api/demo/${encodeURIComponent(selectedId)}`)
-      .then((result) => {
-        if (active) setDemoScenario(result.scenario);
-      })
-      .catch(() => {
-        if (active) setDemoScenario(null);
-      });
-    return () => {
-      active = false;
-    };
-  }, [selectedId]);
-
-  useEffect(() => {
-    if (!demoPlaying || !demoScenario || loadingMatch) return;
-    if (demoFrame >= demoScenario.frames.length - 1) {
-      setDemoPlaying(false);
-      return;
-    }
-    const timer = window.setTimeout(() => {
-      setDemoFrame((current) => current + 1);
-    }, 4_000);
-    return () => window.clearTimeout(timer);
-  }, [demoFrame, demoPlaying, demoScenario, loadingMatch]);
+  const selectedFixtureStatus = useMemo(
+    () =>
+      scoreSnapshot?.fixture.status ??
+      oddsSnapshot?.fixture.status ??
+      fixtures.find((fixture) => fixture.id === selectedId)?.status ??
+      null,
+    [fixtures, oddsSnapshot, scoreSnapshot, selectedId],
+  );
 
   useEffect(() => {
     if (!selectedId) return;
-    const requestSequence = ++matchRequestSequence.current;
-    const isCurrentRequest = () => requestSequence === matchRequestSequence.current;
+    const requestSequence = ++scoreRequestSequence.current;
+    const isCurrentRequest = () => requestSequence === scoreRequestSequence.current;
 
-    async function loadMatch() {
-      setLoadingMatch(true);
-      setError(null);
-      setInsight(null);
+    async function loadScore() {
+      setLoadingScore(true);
       try {
-        const frameQuery = demoScenario ? `?frame=${demoFrame}` : "";
-        const [odds, score] = await Promise.all([
-          fetchJson<OddsSnapshot>(`/api/odds/${encodeURIComponent(selectedId)}${frameQuery}`),
-          fetchJson<ScoreSnapshot>(`/api/scores/${encodeURIComponent(selectedId)}${frameQuery}`),
-        ]);
+        const score = await fetchJson<ScoreResponse>(`/api/scores/${encodeURIComponent(selectedId)}`);
         if (!isCurrentRequest()) return;
-        const merged: OddsSnapshot = {
-          ...odds,
-          fixture: score.fixture,
-          last_event: score.last_event ?? odds.last_event,
-          source: odds.source,
-        };
-        setSnapshot(merged);
-        setSource(merged.source);
+        setScoreSnapshot(score);
+      } catch (caught) {
+        if (isCurrentRequest()) {
+          setError(caught instanceof Error ? caught.message : "Unable to refresh match status.");
+        }
+      } finally {
+        if (isCurrentRequest()) setLoadingScore(false);
+      }
+    }
+
+    void loadScore();
+    if (selectedFixtureStatus !== "live") {
+      return () => {
+        if (isCurrentRequest()) scoreRequestSequence.current += 1;
+      };
+    }
+
+    const intervalId = window.setInterval(() => {
+      void loadScore();
+    }, 10_000);
+
+    return () => {
+      window.clearInterval(intervalId);
+      if (isCurrentRequest()) scoreRequestSequence.current += 1;
+    };
+  }, [scoreRefreshToken, selectedFixtureStatus, selectedId]);
+
+  useEffect(() => {
+    if (!selectedId) return;
+    const requestSequence = ++oddsRequestSequence.current;
+    const isCurrentRequest = () => requestSequence === oddsRequestSequence.current;
+
+    async function loadOdds() {
+      setLoadingOdds(true);
+      try {
+        const odds = await fetchJson<OddsSnapshot>(`/api/odds/${encodeURIComponent(selectedId)}`);
+        if (!isCurrentRequest()) return;
+        setOddsSnapshot(odds);
+        setSource(odds.source);
+      } catch (caught) {
+        if (isCurrentRequest()) {
+          setError(caught instanceof Error ? caught.message : "Unable to refresh odds.");
+        }
+      } finally {
+        if (isCurrentRequest()) setLoadingOdds(false);
+      }
+    }
+
+    void loadOdds();
+    if (selectedFixtureStatus !== "live") {
+      return () => {
+        if (isCurrentRequest()) oddsRequestSequence.current += 1;
+      };
+    }
+
+    const intervalId = window.setInterval(() => {
+      void loadOdds();
+    }, 10_000);
+
+    return () => {
+      window.clearInterval(intervalId);
+      if (isCurrentRequest()) oddsRequestSequence.current += 1;
+    };
+  }, [oddsRefreshToken, selectedFixtureStatus, selectedId]);
+
+  useEffect(() => {
+    if (!selectedId) return;
+    const requestSequence = ++analysisRequestSequence.current;
+    const isCurrentRequest = () => requestSequence === analysisRequestSequence.current;
+
+    async function loadAnalysis() {
+      setLoadingAnalysis(true);
+      try {
+        const odds = await fetchJson<OddsSnapshot>(`/api/odds/${encodeURIComponent(selectedId)}`);
+        if (!isCurrentRequest()) return;
+        setSource(odds.source);
 
         const analysisResult = await fetchJson<AnalysisResponse>("/api/analyze-movement", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            previous_odds: merged.previous_odds,
-            current_odds: merged.current_odds,
+            previous_odds: odds.previous_odds,
+            current_odds: odds.current_odds,
           }),
         });
         if (!isCurrentRequest()) return;
         setAnalysis(analysisResult.analysis);
+      } catch (caught) {
+        if (isCurrentRequest()) {
+          setError(caught instanceof Error ? caught.message : "Unable to refresh normalized signal.");
+        }
+      } finally {
+        if (isCurrentRequest()) setLoadingAnalysis(false);
+      }
+    }
+
+    void loadAnalysis();
+    if (selectedFixtureStatus !== "live") {
+      return () => {
+        if (isCurrentRequest()) analysisRequestSequence.current += 1;
+      };
+    }
+
+    const intervalId = window.setInterval(() => {
+      void loadAnalysis();
+    }, 10_000);
+
+    return () => {
+      window.clearInterval(intervalId);
+      if (isCurrentRequest()) analysisRequestSequence.current += 1;
+    };
+  }, [analysisRefreshToken, selectedFixtureStatus, selectedId]);
+
+  useEffect(() => {
+    if (!selectedId) return;
+    const requestSequence = ++insightRequestSequence.current;
+    const isCurrentRequest = () => requestSequence === insightRequestSequence.current;
+
+    async function loadInsight() {
+      setLoadingInsight(true);
+      try {
+        const odds = await fetchJson<OddsSnapshot>(`/api/odds/${encodeURIComponent(selectedId)}`);
+        if (!isCurrentRequest()) return;
+        setSource(odds.source);
+
+        const analysisResult = await fetchJson<AnalysisResponse>("/api/analyze-movement", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            previous_odds: odds.previous_odds,
+            current_odds: odds.current_odds,
+          }),
+        });
+        if (!isCurrentRequest()) return;
+
+        const payload: GenerateInsightRequest = {
+          fixture: odds.fixture,
+          market: odds.market,
+          previous_odds: odds.previous_odds,
+          current_odds: odds.current_odds,
+          last_event: odds.last_event,
+          source: odds.source,
+          analysis: analysisResult.analysis,
+        };
+        const signature = insightSignature(payload);
+        const cached = insightCacheRef.current.get(selectedId);
+        const immediateInsight = deterministicInsight(payload);
+        setInsight(immediateInsight);
+
+        if (cached?.signature === signature) {
+          setInsight(cached.insight);
+          return;
+        }
 
         const insightResult = await fetchJson<InsightResponse>("/api/generate-insight", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            fixture: merged.fixture,
-            market: merged.market,
-            previous_odds: merged.previous_odds,
-            current_odds: merged.current_odds,
-            last_event: merged.last_event,
-            source: merged.source,
-            analysis: analysisResult.analysis,
-          }),
+          body: JSON.stringify(payload),
         });
         if (!isCurrentRequest()) return;
         setInsight(insightResult.insight);
+        insightCacheRef.current.set(selectedId, {
+          signature,
+          insight: insightResult.insight,
+        });
       } catch (caught) {
         if (isCurrentRequest()) {
-          setError(caught instanceof Error ? caught.message : "Unable to analyze this match.");
+          setError(caught instanceof Error ? caught.message : "Unable to refresh agent alert.");
         }
       } finally {
-        if (isCurrentRequest()) setLoadingMatch(false);
+        if (isCurrentRequest()) setLoadingInsight(false);
       }
     }
 
-    void loadMatch();
+    void loadInsight();
     return () => {
-      if (isCurrentRequest()) matchRequestSequence.current += 1;
+      if (isCurrentRequest()) insightRequestSequence.current += 1;
     };
-  }, [demoFrame, demoScenario, refreshToken, selectedId]);
+  }, [insightRefreshToken, selectedId]);
 
   const selectedFixture = useMemo(
-    () => snapshot?.fixture ?? fixtures.find((fixture) => fixture.id === selectedId) ?? null,
-    [fixtures, selectedId, snapshot],
+    () =>
+      scoreSnapshot?.fixture ??
+      oddsSnapshot?.fixture ??
+      fixtures.find((fixture) => fixture.id === selectedId) ??
+      null,
+    [fixtures, oddsSnapshot, scoreSnapshot, selectedId],
   );
+
+  const demoScenario = useMemo(
+    () => (selectedId ? getDemoScenario(selectedId) : null),
+    [selectedId],
+  );
+
+  const demoFrame = useMemo(
+    () => (demoScenario && selectedId ? getDemoFrame(selectedId, demoActiveFrame) : null),
+    [demoActiveFrame, demoScenario, selectedId],
+  );
+
+  const demoSource = useMemo<SourceMetadata | null>(() => {
+    if (!demoScenario || !demoFrame) return null;
+    return {
+      mode: "mock",
+      provider: "Mock",
+      fetched_at: new Date().toISOString(),
+      fallback_used: false,
+      data_classification: "illustrative_replay",
+      scenario_id: demoScenario.id,
+      frame_id: demoFrame.id,
+      warning: "Presentation replay mode is active for this fixture.",
+    };
+  }, [demoFrame, demoScenario]);
+
+  const demoAnalysis = useMemo<MovementAnalysis | null>(() => {
+    if (!demoFrame) return null;
+    return calculateMovementAnalysis(demoFrame.previous_odds, demoFrame.current_odds);
+  }, [demoFrame]);
+
+  const demoInsight = useMemo(() => {
+    if (!demoFrame || !demoAnalysis || !demoSource) return null;
+    const payload: GenerateInsightRequest = {
+      fixture: demoFrame.fixture,
+      market: "1x2",
+      previous_odds: demoFrame.previous_odds,
+      current_odds: demoFrame.current_odds,
+      last_event: demoFrame.last_event,
+      source: demoSource,
+      analysis: demoAnalysis,
+    };
+    return deterministicInsight(payload);
+  }, [demoAnalysis, demoFrame, demoSource]);
+
+  const replayActive = Boolean(demoScenario && demoFrame);
+
+  const presentedFixture = replayActive ? demoFrame?.fixture ?? null : selectedFixture;
+  const presentedAnalysis = replayActive ? demoAnalysis : analysis;
+  const presentedInsight = replayActive ? demoInsight : insight;
+  const presentedSource = replayActive ? demoSource : source;
+  const presentedOdds = replayActive
+    ? demoFrame
+      ? {
+          previous: demoFrame.previous_odds,
+          current: demoFrame.current_odds,
+        }
+      : null
+    : oddsSnapshot
+      ? {
+          previous: oddsSnapshot.previous_odds,
+          current: oddsSnapshot.current_odds,
+        }
+      : null;
+
+  useEffect(() => {
+    setDemoActiveFrame(0);
+    setDemoPlaying(false);
+  }, [selectedId]);
+
+  useEffect(() => {
+    if (!demoScenario || !demoPlaying) return;
+    if (demoActiveFrame >= demoScenario.frames.length - 1) {
+      setDemoPlaying(false);
+      return;
+    }
+
+    const intervalId = window.setInterval(() => {
+      setDemoActiveFrame((current) => {
+        const next = current + 1;
+        if (next >= demoScenario.frames.length - 1) {
+          window.clearInterval(intervalId);
+          setDemoPlaying(false);
+        }
+        return Math.min(next, demoScenario.frames.length - 1);
+      });
+    }, 8000);
+
+    return () => {
+      window.clearInterval(intervalId);
+    };
+  }, [demoActiveFrame, demoPlaying, demoScenario]);
+
+  useEffect(() => {
+    const canonicalFixture = scoreSnapshot?.fixture ?? oddsSnapshot?.fixture;
+    if (!canonicalFixture) return;
+    setFixtures((current) =>
+      current.map((fixture) => (fixture.id === canonicalFixture.id ? { ...fixture, ...canonicalFixture } : fixture)),
+    );
+  }, [oddsSnapshot, scoreSnapshot]);
 
   return (
     <main className="grid-noise min-h-screen">
@@ -188,14 +408,19 @@ export default function HomePage() {
             </div>
           </a>
           <div className="flex items-center gap-3">
-            <DataSourceBadge source={source} />
+            <DataSourceBadge source={presentedSource} />
             <button
               type="button"
-              onClick={() => setRefreshToken((value) => value + 1)}
-              disabled={loadingMatch || !selectedId}
+              onClick={() => {
+                setScoreRefreshToken((value) => value + 1);
+                setOddsRefreshToken((value) => value + 1);
+                setAnalysisRefreshToken((value) => value + 1);
+                setInsightRefreshToken((value) => value + 1);
+              }}
+              disabled={!selectedId}
               className="hidden rounded-lg border border-emerald-100/10 bg-white/[0.025] px-3 py-2 text-[10px] font-semibold uppercase tracking-[0.14em] text-emerald-50/60 transition hover:border-emerald-200/25 hover:text-white disabled:cursor-wait disabled:opacity-40 sm:block"
             >
-              {loadingMatch ? "Scanning…" : "Refresh snapshot"}
+              {loadingScore || loadingOdds || loadingAnalysis || loadingInsight ? "Refreshing…" : "Refresh all"}
             </button>
           </div>
         </header>
@@ -238,21 +463,42 @@ export default function HomePage() {
               loading={loadingFixtures}
               onChange={(fixtureId) => {
                 setSelectedId(fixtureId);
-                setSnapshot(null);
+                setOddsSnapshot(null);
+                setScoreSnapshot(null);
                 setAnalysis(null);
-                setDemoFrame(0);
-                setDemoPlaying(false);
-                setDemoScenario(null);
+                setInsight(null);
               }}
             />
-            {source?.warning && (
+            {presentedSource?.warning && (
               <p className="mt-3 rounded-lg bg-amber-300/8 px-3 py-2 text-[10px] leading-4 text-amber-100/70">
-                {source.warning}
+                {presentedSource.warning}
               </p>
             )}
           </div>
         </section>
 
+        {demoScenario ? (
+          <DemoControlPanel
+            scenario={demoScenario}
+            activeFrame={demoActiveFrame}
+            playing={demoPlaying}
+            loading={false}
+            onSelectFrame={(frame) => {
+              setDemoPlaying(false);
+              setDemoActiveFrame(frame);
+            }}
+            onTogglePlay={() => {
+              if (demoActiveFrame >= demoScenario.frames.length - 1) {
+                setDemoActiveFrame(0);
+              }
+              setDemoPlaying((current) => !current || demoActiveFrame >= demoScenario.frames.length - 1);
+            }}
+            onRestart={() => {
+              setDemoPlaying(false);
+              setDemoActiveFrame(0);
+            }}
+          />
+        ) : null}
 
         {error && (
           <div role="alert" className="mb-5 rounded-xl border border-rose-300/20 bg-rose-300/8 px-4 py-3 text-sm text-rose-100">
@@ -260,40 +506,46 @@ export default function HomePage() {
           </div>
         )}
 
-        {demoScenario && (
-          <DemoControlPanel
-            scenario={demoScenario}
-            activeFrame={demoFrame}
-            playing={demoPlaying}
-            loading={loadingMatch}
-            onSelectFrame={(frame) => {
-              setDemoPlaying(false);
-              setDemoFrame(frame);
-            }}
-            onTogglePlay={() => {
-              if (demoPlaying) {
-                setDemoPlaying(false);
-                return;
-              }
-              if (demoFrame >= demoScenario.frames.length - 1) setDemoFrame(0);
-              setDemoPlaying(true);
-            }}
-            onRestart={() => {
-              setDemoPlaying(false);
-              setDemoFrame(0);
-            }}
-          />
-        )}
-
-        {selectedFixture && snapshot && analysis ? (
+        {presentedFixture && presentedOdds && presentedAnalysis ? (
           <div className="grid items-start gap-5 lg:grid-cols-[.9fr_1.1fr]">
             <div className="min-w-0 space-y-5">
-              <MatchStatusCard fixture={selectedFixture} />
-              <OddsTable previous={snapshot.previous_odds} current={snapshot.current_odds} />
+              <MatchStatusCard
+                fixture={presentedFixture}
+                refreshing={!replayActive && loadingScore}
+                onRefresh={
+                  replayActive ? undefined : () => setScoreRefreshToken((value) => value + 1)
+                }
+              />
+              <OddsTable
+                previous={presentedOdds.previous}
+                current={presentedOdds.current}
+                labels={{
+                  home: presentedFixture.home,
+                  draw: "Draw",
+                  away: presentedFixture.away,
+                }}
+                refreshing={!replayActive && loadingOdds}
+                onRefresh={
+                  replayActive ? undefined : () => setOddsRefreshToken((value) => value + 1)
+                }
+              />
             </div>
             <div className="min-w-0 space-y-5">
-              <ProbabilityShiftCard analysis={analysis} />
-              <MovementAlert insight={insight} loading={loadingMatch} />
+              <ProbabilityShiftCard
+                analysis={presentedAnalysis}
+                fixture={presentedFixture}
+                refreshing={!replayActive && loadingAnalysis}
+                onRefresh={
+                  replayActive ? undefined : () => setAnalysisRefreshToken((value) => value + 1)
+                }
+              />
+              <MovementAlert
+                insight={presentedInsight}
+                loading={!replayActive && loadingInsight}
+                onRefresh={
+                  replayActive ? undefined : () => setInsightRefreshToken((value) => value + 1)
+                }
+              />
             </div>
           </div>
         ) : (

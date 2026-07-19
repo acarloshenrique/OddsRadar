@@ -1,5 +1,17 @@
 import { z } from "zod";
 
+import { calculateMarketProbabilities } from "@/lib/odds";
+import {
+  chooseOneXTwo,
+  epochMilliseconds,
+  marketIdentityKey,
+  normalizeFixture,
+  normalizeTxLineScoreSnapshot,
+  parseTxLineOddsRecords,
+  TxLineFixtureSchema,
+  type TxLineFixture,
+  type TxLineOddsRecord,
+} from "@/lib/txline";
 import {
   parseBoundedInteger,
   resolveTxLineApiBaseUrl,
@@ -9,19 +21,8 @@ import {
   type TxLineNetwork,
 } from "@/lib/txline-config";
 
-const DiagnosticFixtureSchema = z
-  .object({
-    FixtureId: z.number().int().nonnegative(),
-    StartTime: z.number().nonnegative(),
-    Competition: z.string(),
-    Participant1: z.string(),
-    Participant2: z.string(),
-    Participant1IsHome: z.boolean(),
-  })
-  .passthrough();
-
-type DiagnosticFixture = z.infer<typeof DiagnosticFixtureSchema>;
-type DiagnosticStep = "configuration" | "fixtures" | "odds" | "scores" | "selection";
+type DiagnosticFixture = TxLineFixture;
+type DiagnosticStep = "configuration" | "fixtures" | "odds" | "historical" | "scores" | "selection";
 
 export type DiagnosticErrorCode =
   | "configuration_error"
@@ -64,6 +65,11 @@ type DiagnosticStepResult = {
   latencyMs: number;
 };
 
+type DiagnosticHistoricalResult = DiagnosticStepResult | {
+  status: "unavailable";
+  reason: string;
+};
+
 export type TxLineDiagnosticReport = {
   status: "ok";
   network: TxLineNetwork;
@@ -80,6 +86,7 @@ export type TxLineDiagnosticReport = {
     fixtures: DiagnosticStepResult;
     odds: DiagnosticStepResult;
     scores: DiagnosticStepResult;
+    historical: DiagnosticHistoricalResult;
   };
   checkedAt: string;
 };
@@ -186,11 +193,16 @@ async function requestArray(
   path: string,
   step: DiagnosticStep,
   fetchImpl: FetchLike,
+  query?: Record<string, string | number>,
 ): Promise<ArrayResponse> {
   const startedAt = performance.now();
+  const url = new URL(config.apiBaseUrl + path);
+  for (const [name, value] of Object.entries(query ?? {})) {
+    url.searchParams.set(name, String(value));
+  }
   let response: Response;
   try {
-    response = await fetchImpl(config.apiBaseUrl + path, {
+    response = await fetchImpl(url, {
       headers: {
         Authorization: "Bearer " + config.jwt,
         "X-Api-Token": config.apiToken,
@@ -250,9 +262,6 @@ async function requestArray(
   };
 }
 
-function epochMilliseconds(value: number): number {
-  return value < 10_000_000_000 ? value * 1000 : value;
-}
 
 function fixtureSides(fixture: DiagnosticFixture): { home: string; away: string } {
   return fixture.Participant1IsHome
@@ -308,7 +317,7 @@ export async function runTxLineLiveDiagnostic(
   const fetchImpl = options.fetchImpl ?? fetch;
   const now = options.now ?? new Date();
   const fixtureResponse = await requestArray(config, "/fixtures/snapshot", "fixtures", fetchImpl);
-  const parsedFixtures = z.array(DiagnosticFixtureSchema).safeParse(fixtureResponse.data);
+  const parsedFixtures = z.array(TxLineFixtureSchema).safeParse(fixtureResponse.data);
   if (!parsedFixtures.success) {
     throw new TxLineDiagnosticError(
       "invalid_payload",
@@ -336,6 +345,61 @@ export async function runTxLineLiveDiagnostic(
     ]);
 
     if (odds.status === "fulfilled" && scores.status === "fulfilled") {
+      let currentOddsRecords: TxLineOddsRecord[];
+      let current: ReturnType<typeof chooseOneXTwo>;
+      try {
+        currentOddsRecords = parseTxLineOddsRecords(odds.value.data, fixtureId);
+        current = chooseOneXTwo(currentOddsRecords, fixture.Participant1IsHome);
+        calculateMarketProbabilities(current.odds);
+      } catch {
+        throw new TxLineDiagnosticError(
+          "invalid_payload",
+          "TxLINE odds response did not contain a processable 1X2 market with three valid probabilities.",
+          "odds",
+        );
+      }
+
+      try {
+        normalizeTxLineScoreSnapshot(
+          scores.value.data,
+          fixtureId,
+          normalizeFixture(fixture),
+          fixture.Participant1IsHome,
+        );
+      } catch {
+        throw new TxLineDiagnosticError(
+          "invalid_payload",
+          "TxLINE scores response was not processable for the selected fixture.",
+          "scores",
+        );
+      }
+
+      let historical: DiagnosticHistoricalResult;
+      try {
+        const historicalResponse = await requestArray(
+          config,
+          "/odds/snapshot/" + encodeURIComponent(fixtureId),
+          "historical",
+          fetchImpl,
+          { asOf: Math.max(0, epochMilliseconds(current.record.Ts) - 60_000) },
+        );
+        const historicalRecords = parseTxLineOddsRecords(historicalResponse.data, fixtureId);
+        chooseOneXTwo(
+          historicalRecords,
+          fixture.Participant1IsHome,
+          marketIdentityKey(current.record),
+        );
+        historical = {
+          status: "ok",
+          recordCount: historicalRecords.length,
+          latencyMs: historicalResponse.latencyMs,
+        };
+      } catch {
+        historical = {
+          status: "unavailable",
+          reason: "A comparable historical market snapshot was not processable; temporal comparison is not homologated.",
+        };
+      }
       const sides = fixtureSides(fixture);
       return {
         status: "ok",
@@ -356,9 +420,10 @@ export async function runTxLineLiveDiagnostic(
           },
           odds: {
             status: "ok",
-            recordCount: odds.value.data.length,
+            recordCount: currentOddsRecords.length,
             latencyMs: odds.value.latencyMs,
           },
+          historical,
           scores: {
             status: "ok",
             recordCount: scores.value.data.length,

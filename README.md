@@ -4,6 +4,8 @@ OddsRadar Agent turns live football odds movement into explainable match intelli
 
 Built for the Superteam + TxODDS World Cup Hackathon, the MVP combines deterministic probability analysis with an optional, bounded AI explanation layer. It runs without credentials in mock mode and supports TxLINE snapshots in live mode.
 
+Current hackathon status: the Solana Devnet subscription transaction was confirmed, but TxLINE API activation remains blocked by HTTP 403 and is under provider review. Live data is therefore not homologated. The active judge path is the explicitly labelled illustrative replay. See [the 18 July incident record](docs/txline-incident-2026-07-18.md).
+
 ## Problem
 
 During a football match, scores and market prices change rapidly. A numeric screen alone does not explain:
@@ -94,11 +96,31 @@ The application uses Next.js App Router with typed route handlers, Zod contracts
 
 See [docs/architecture.md](docs/architecture.md) for module boundaries, data lineage, and failure behavior.
 
+## Repository guide
+
+Top-level structure:
+
+- `app/`: Next.js App Router pages and API routes
+- `components/`: UI cards, selectors, badges, and control panels
+- `lib/`: domain logic, adapters, validation, safety, and agent orchestration
+- `scripts/`: operational and validation scripts
+- `tests/`: automated coverage for domain and API behavior
+- `docs/`: architecture notes, demo script, TxLINE references, and evidence
+
+Suggested reading order for new contributors:
+
+1. This `README.md`
+2. [docs/architecture.md](docs/architecture.md)
+3. [docs/data-structures.md](docs/data-structures.md)
+4. [docs/demo-script.md](docs/demo-script.md)
+5. [docs/txline-integration.md](docs/txline-integration.md)
+6. [docs/INDEX.md](docs/INDEX.md)
+
 ## Features
 
 - Responsive match intelligence dashboard
 - Two focused World Cup fixtures: Match 104 Final and Match 103 Third Place
-- Versioned four-frame illustrative replay with manual and automatic playback
+- Versioned multi-frame illustrative replay with manual and automatic playback
 - TxLINE fixture, odds, and score snapshot adapter
 - Historical `asOf` comparison point
 - Raw and normalized implied probabilities
@@ -107,11 +129,11 @@ See [docs/architecture.md](docs/architecture.md) for module boundaries, data lin
 - Deterministic explanation fallback
 - Restricted-language and unsupported-event checks
 - Visible data source, fallback state, evidence, and confidence
-- Focused tests for calculations, thresholds, safety, agent fallback, and TxLINE fallback
+- Focused automated tests covering calculations, thresholds, provenance, safety, fallback policy, rate limits, server authority, and TxLINE validation
 
 ## Safety Positioning
 
-OddsRadar is an informational sports-data analysis layer. It does not expose wallet, payment, execution, or external action capabilities. The system prompt prohibits invented events and action-oriented instructions, while the server replaces factual explanation fields with deterministic evidence before rendering.
+OddsRadar is an informational sports-data analysis layer. It does not expose wallet, payment, execution, or external action capabilities. The server owns the calculated analysis and canonicalizes alert type, severity, title, summary, evidence, confidence, and the permanent safety note. Model-written context is retained only when it introduces no event, number, prediction, or recommendation outside the supplied evidence.
 
 Every insight includes:
 
@@ -159,11 +181,24 @@ npm run typecheck
 npm run build
 ```
 
+## Available scripts
+
+| Command | Purpose |
+| --- | --- |
+| `npm run dev` | Starts the local development server |
+| `npm run build` | Produces the production build |
+| `npm run start` | Runs the built application |
+| `npm run test` | Runs the Vitest suite once |
+| `npm run test:watch` | Runs Vitest in watch mode |
+| `npm run typecheck` | Runs TypeScript without emitting files |
+| `npm run txline:validate` | Validates the live TxLINE contract path |
+
 ## Environment variables
 
 | Variable | Required | Description |
 | --- | --- | --- |
 | `TXLINE_MODE` | Yes | `mock` or `live` |
+| `TXLINE_FALLBACK_POLICY` | No | `replay` (default) or fail-closed `error` |
 | `TXLINE_NETWORK` | Live | `mainnet` or `devnet` |
 | `TXLINE_GUEST_JWT` | Live | Guest session JWT; server-side only |
 | `TXLINE_API_TOKEN` | Live | Activated long-lived API token; server-side only |
@@ -188,30 +223,31 @@ Never prefix TxLINE or OpenAI credentials with `NEXT_PUBLIC_`.
 TXLINE_MODE=mock
 ```
 
-Mock mode is the default and requires no wallet, TxLINE credentials, or model key. It contains the World Cup finalists, third-place teams, and Match 103/104 schedule verified on 18 July 2026. All odds, events, scores, and minute-by-minute states in the four-frame scenarios are explicitly presented as an illustrative replay, not a record or prediction.
+Mock mode is the default and requires no wallet, TxLINE credentials, or model key. It contains the World Cup finalists, third-place teams, and Match 103/104 schedule verified on 18 July 2026. All odds, events, scores, and minute-by-minute states in the multi-frame scenarios are explicitly presented as an illustrative replay, not a record or prediction.
 
 ### Live mode
 
 ```env
 TXLINE_MODE=live
-TXLINE_NETWORK=mainnet
+TXLINE_FALLBACK_POLICY=replay
+TXLINE_NETWORK=devnet
 TXLINE_GUEST_JWT=your_guest_jwt
 TXLINE_API_TOKEN=your_activated_api_token
 ```
 
 TxLINE's free tier still requires a Solana wallet and an on-chain subscription transaction. Provision and activate the credentials through the official TxLINE flow, then place only the resulting guest JWT and activated API token in the server environment.
 
-If a live request fails or the payload does not contain a parseable 1X2 market, OddsRadar returns explicit mock fallback data with a visible warning. It never silently changes source.
+The dashboard treats each `OddsSnapshot` as an atomic provenance unit. It never overlays a score or event from a different mode, provider, fallback state, network, scenario, or frame. If the live odds path fails, the whole view degrades visibly to the original illustrative replay identity; it never rebadges mock data with a requested live fixture ID.
 
 ### Validate live TxLINE access
 
-Live mode is considered homologated only after fixtures, odds, and scores succeed for the same fixture without mock fallback:
+Live mode is considered homologated only when the diagnostic can process a documented fixture, an interpretable 1X2 market with three valid probabilities, and a normalizable score for the same fixture without mock fallback:
 
-\`\`\`bash
+```bash
 npm run txline:validate
-\`\`\`
+```
 
-The command fails closed when configuration is missing or networks are mixed. Its output is sanitized and never includes credentials or raw authorization headers. See [docs/txline-integration.md](docs/txline-integration.md) for the network contract, error categories, and exact validation behavior.
+The command validates a processable contract, not merely HTTP 200 or a non-empty array. It fails closed when configuration is missing, networks are mixed, payloads are incomplete, market probabilities cannot be calculated, or the score belongs to another fixture. Its output is sanitized and never includes credentials, raw payloads, or authorization headers. See [docs/txline-integration.md](docs/txline-integration.md) for the network contract, error categories, and exact validation behavior.
 
 ## Internal API
 
@@ -223,6 +259,9 @@ The command fails closed when configuration is missing or networks are mixed. It
 | `GET /api/scores/{fixtureId}` | Latest score and event context |
 | `POST /api/analyze-movement` | Deterministic probabilities, deltas, and severity |
 | `POST /api/generate-insight` | Verified explanation with fallback metadata |
+
+Public API routes include a per-instance rate-limit baseline. Production deployments with
+multiple replicas should replace it with shared, tenant-aware quotas backed by Redis.
 
 ## Demo Flow
 
@@ -243,3 +282,10 @@ See [docs/demo-script.md](docs/demo-script.md) for the 90-second script and [doc
 3. Add optional Merkle-proof verification and an on-chain provenance badge.
 4. Add a golden evaluation set for groundedness, safety, latency, and cost.
 5. Package the analysis pipeline as a multi-tenant API and embeddable white-label widget.
+
+## Git and submission notes
+
+- Generated artifacts such as `node_modules/`, `.next/`, `.turbo/`, `.cache/`, `dist/`, `build/`, `coverage/`, and `*.tsbuildinfo` are ignored by Git.
+- Secrets must stay only in local environment files such as `.env.local`; commit only `.env.example`.
+- If you are preparing a fresh clone, run `npm install` before any local validation command.
+- For a clean handoff, prefer committing source, docs, tests, and configuration only.

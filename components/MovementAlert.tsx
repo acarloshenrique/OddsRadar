@@ -1,10 +1,30 @@
 import type { OddsRadarInsight } from "@/lib/schemas";
 
-export function MovementAlert({ insight, loading }: { insight: OddsRadarInsight | null; loading: boolean }) {
+export function MovementAlert({
+  insight,
+  loading,
+  onRefresh,
+}: {
+  insight: OddsRadarInsight | null;
+  loading: boolean;
+  onRefresh?: () => void;
+}) {
   if (loading || !insight) {
     return (
       <section className="glass-panel rounded-2xl p-5" aria-label="Generating OddsRadar insight">
-        <div className="skeleton h-3 w-28 rounded-full" />
+        <div className="flex items-center justify-between gap-3">
+          <div className="skeleton h-3 w-28 rounded-full" />
+          {onRefresh ? (
+            <button
+              type="button"
+              onClick={onRefresh}
+              disabled={loading}
+              className="rounded-lg border border-emerald-100/10 bg-white/[0.025] px-3 py-2 text-[10px] font-semibold uppercase tracking-[0.14em] text-emerald-50/60 transition hover:border-emerald-200/25 hover:text-white disabled:cursor-wait disabled:opacity-40"
+            >
+              {loading ? "Refreshing..." : "Refresh alert"}
+            </button>
+          ) : null}
+        </div>
         <div className="skeleton mt-5 h-7 w-4/5 rounded-lg" />
         <div className="skeleton mt-4 h-16 w-full rounded-xl" />
         <div className="skeleton mt-3 h-16 w-full rounded-xl" />
@@ -23,9 +43,25 @@ export function MovementAlert({ insight, loading }: { insight: OddsRadarInsight 
               Agent alert
             </p>
           </div>
-          <span className="text-[9px] uppercase tracking-[0.14em] text-emerald-100/35">
-            {insight.metadata.generated_by === "openai" ? "AI composed" : "Deterministic agent"}
-          </span>
+          <div className="flex items-center gap-2">
+            {onRefresh ? (
+              <button
+                type="button"
+                onClick={onRefresh}
+                disabled={loading}
+                className="rounded-lg border border-emerald-100/10 bg-white/[0.025] px-3 py-2 text-[10px] font-semibold uppercase tracking-[0.14em] text-emerald-50/60 transition hover:border-emerald-200/25 hover:text-white disabled:cursor-wait disabled:opacity-40"
+              >
+                {loading ? "Refreshing..." : "Refresh alert"}
+              </button>
+            ) : null}
+            <span className="text-[9px] uppercase tracking-[0.14em] text-emerald-100/35">
+              {insight.metadata.generated_by === "openai"
+                ? "OpenAI composed"
+                : insight.metadata.generated_by === "gemini"
+                  ? "Gemini composed"
+                  : "Deterministic agent"}
+            </span>
+          </div>
         </div>
 
         <h2 id="agent-alert-title" className="mt-5 text-xl font-semibold leading-snug tracking-tight text-white">

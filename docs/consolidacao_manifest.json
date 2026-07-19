@@ -1,0 +1,16 @@
+{
+  "origem_docs_arquivos": 194,
+  "origem_doc2_arquivos": 141,
+  "resultado_arquivos": 279,
+  "duplicatas_exatas_removidas": 2,
+  "duplicatas": [
+    [
+      "10_source_extracts/idl/txoracle.idl.json",
+      "10_source_extracts/idl/txoracle.json"
+    ],
+    [
+      "10_source_extracts/pdf/txodds-us-football-feed-v1.17.4.pdf",
+      "txodds-us-football-feed-v1.17.4.pdf"
+    ]
+  ]
+}

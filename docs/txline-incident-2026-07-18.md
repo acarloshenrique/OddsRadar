@@ -63,7 +63,7 @@ transaction.
 ## Safe workaround in the product
 
 The product preserves the production adapter and typed data contracts. Until
-provider activation succeeds, it runs a versioned four-frame illustrative
+provider activation succeeds, it runs a versioned multi-frame illustrative
 replay with explicit provenance, no wallet requirement, and no claim of live
 market data. This keeps the hackathon evaluation functional without weakening
 the integration or inventing provider access.
