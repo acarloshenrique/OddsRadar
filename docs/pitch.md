@@ -4,10 +4,10 @@ OddsRadar Agent is an explainable football market-intelligence layer built for T
 
 During a match, odds and scores change quickly, but most products only display numbers. OddsRadar converts those movements into concise, explainable alerts.
 
-The system accepts fixture, odds, and score snapshots through a typed TxLINE adapter, normalizes the 1X2 market, calculates implied probability changes, and classifies movement with deterministic logic. A bounded explanation agent then describes what changed and why it matters using only the verified evidence supplied to it.
+The system accepts typed TxLINE snapshots as atomic provenance units, compares only the same bookmaker and market identity over time, calculates implied probability changes, and classifies movement with deterministic logic. The server recalculates every insight analysis, and a bounded explanation agent may describe only policy-checked context around canonical facts.
 
-Every alert exposes its evidence, data source, confidence, and safety positioning. For judging, a versioned four-frame replay makes the whole experience deterministic and testable without a wallet or paid account. The interface labels this data as illustrative; it never impersonates a live feed.
+Every alert exposes its evidence, data source, confidence, and safety positioning. For judging, a versioned multi-frame replay makes the whole experience deterministic and testable without a wallet or paid account. The interface labels this data as illustrative; it never impersonates a live feed.
 
-When provider activation is available, the same domain contracts switch to TxLINE snapshots without changing the analysis or explanation layers. If either provider is unavailable, transparent fallbacks preserve the experience without hiding the source change.
+The Devnet subscription transaction is confirmed, while API activation remains externally blocked by HTTP 403 and live access is not homologated. The active submission uses a clearly labelled illustrative replay. When provider activation becomes available, the same domain contracts can switch to TxLINE snapshots without hiding any source change.
 
 OddsRadar is not an execution product. It is an informational intelligence layer for fans, analysts, media products, and builders who need to understand live market movement through traceable sports data.

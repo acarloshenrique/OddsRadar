@@ -1,10 +1,4 @@
-import type { MovementAnalysis, Outcome } from "@/lib/schemas";
-
-const outcomes: Array<{ key: Outcome; label: string }> = [
-  { key: "home", label: "Home" },
-  { key: "draw", label: "Draw" },
-  { key: "away", label: "Away" },
-];
+import type { Fixture, MovementAnalysis, Outcome } from "@/lib/schemas";
 
 const severityStyle = {
   low: "border-emerald-200/15 bg-emerald-200/8 text-emerald-100",
@@ -13,7 +7,23 @@ const severityStyle = {
   critical: "border-rose-200/20 bg-rose-300/10 text-rose-100",
 };
 
-export function ProbabilityShiftCard({ analysis }: { analysis: MovementAnalysis }) {
+export function ProbabilityShiftCard({
+  analysis,
+  fixture,
+  refreshing = false,
+  onRefresh,
+}: {
+  analysis: MovementAnalysis;
+  fixture: Fixture;
+  refreshing?: boolean;
+  onRefresh?: () => void;
+}) {
+  // Rótulos 1X2 com os nomes reais dos times (empate permanece "Draw").
+  const outcomes: Array<{ key: Outcome; label: string }> = [
+    { key: "home", label: fixture.home },
+    { key: "draw", label: "Draw" },
+    { key: "away", label: fixture.away },
+  ];
   return (
     <section className="glass-panel rounded-2xl p-5" aria-labelledby="probability-shift-title">
       <div className="flex items-start justify-between gap-4">
@@ -25,11 +35,23 @@ export function ProbabilityShiftCard({ analysis }: { analysis: MovementAnalysis 
             Implied probability shift
           </h2>
         </div>
-        <span
-          className={`rounded-full border px-2.5 py-1 text-[10px] font-bold uppercase tracking-[0.12em] ${severityStyle[analysis.movement.severity]}`}
-        >
-          {analysis.movement.severity}
-        </span>
+        <div className="flex items-center gap-2">
+          {onRefresh ? (
+            <button
+              type="button"
+              onClick={onRefresh}
+              disabled={refreshing}
+              className="rounded-lg border border-emerald-100/10 bg-white/[0.025] px-3 py-2 text-[10px] font-semibold uppercase tracking-[0.14em] text-emerald-50/60 transition hover:border-emerald-200/25 hover:text-white disabled:cursor-wait disabled:opacity-40"
+            >
+              {refreshing ? "Refreshing..." : "Refresh signal"}
+            </button>
+          ) : null}
+          <span
+            className={`rounded-full border px-2.5 py-1 text-[10px] font-bold uppercase tracking-[0.12em] ${severityStyle[analysis.movement.severity]}`}
+          >
+            {analysis.movement.severity}
+          </span>
+        </div>
       </div>
 
       <div className="mt-6 space-y-5">

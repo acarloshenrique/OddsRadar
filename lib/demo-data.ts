@@ -53,6 +53,11 @@ function fixtureState(
 
 export const DEMO_FIXTURES: Fixture[] = [finalFixture, thirdPlaceFixture];
 
+const scenarioAliases: Record<string, string> = {
+  // Fixture real observada no feed TxLINE em 18 Jul 2026.
+  "18257865": thirdPlaceFixture.id,
+};
+
 const scenarios: Record<string, DemoScenarioData> = {
   [finalFixture.id]: {
     id: "world-cup-final-signal-replay-v1",
@@ -95,7 +100,7 @@ const scenarios: Record<string, DemoScenarioData> = {
         id: "late-pressure",
         label: "Late pressure",
         clock: "79 min",
-        narrative: "Sustained illustrative pressure moves the market without inventing a goal.",
+        narrative: "Sustained illustrative pressure coincides with the observed market movement.",
         fixture: fixtureState(finalFixture, 79, "1-1"),
         previous_odds: { home: 2.3, draw: 2.55, away: 3.35 },
         current_odds: { home: 2.02, draw: 2.9, away: 3.9 },
@@ -123,43 +128,120 @@ const scenarios: Record<string, DemoScenarioData> = {
       {
         id: "england-opener",
         label: "England opener",
-        clock: "23 min",
+        clock: "11 min",
         narrative: "An illustrative England goal causes the away probability to surge.",
-        fixture: fixtureState(thirdPlaceFixture, 23, "0-1"),
+        fixture: fixtureState(thirdPlaceFixture, 11, "0-1"),
         previous_odds: { home: 2.18, draw: 3.42, away: 3.16 },
         current_odds: { home: 4.6, draw: 3.75, away: 1.72 },
         last_event: "away_goal",
       },
       {
-        id: "france-equalizer",
-        label: "France equalizer",
-        clock: "52 min",
-        narrative: "An illustrative France equalizer restores a competitive market.",
-        fixture: fixtureState(thirdPlaceFixture, 52, "1-1"),
+        id: "england-second",
+        label: "England second",
+        clock: "24 min",
+        narrative: "A second England goal pushes the market into a strongly away-favored state.",
+        fixture: fixtureState(thirdPlaceFixture, 24, "0-2"),
         previous_odds: { home: 4.6, draw: 3.75, away: 1.72 },
-        current_odds: { home: 2.55, draw: 2.72, away: 3.05 },
+        current_odds: { home: 9.2, draw: 4.95, away: 1.22 },
+        last_event: "away_goal",
+      },
+      {
+        id: "england-third",
+        label: "England third",
+        clock: "33 min",
+        narrative: "England extend the lead again and the market moves close to a one-sided away outcome.",
+        fixture: fixtureState(thirdPlaceFixture, 33, "0-3"),
+        previous_odds: { home: 9.2, draw: 4.95, away: 1.22 },
+        current_odds: { home: 18.4, draw: 6.8, away: 1.08 },
+        last_event: "away_goal",
+      },
+      {
+        id: "england-fourth",
+        label: "England fourth",
+        clock: "45+1 min",
+        narrative: "A fourth England goal before the break drives the away win line into extreme territory.",
+        fixture: fixtureState(thirdPlaceFixture, 46, "0-4"),
+        previous_odds: { home: 18.4, draw: 6.8, away: 1.08 },
+        current_odds: { home: 55.0, draw: 16.5, away: 1.01 },
+        last_event: "away_goal",
+      },
+      {
+        id: "france-first",
+        label: "France first",
+        clock: "52 min",
+        narrative: "France pull one back and the market opens slightly, though England remain overwhelming favorites.",
+        fixture: fixtureState(thirdPlaceFixture, 52, "1-4"),
+        previous_odds: { home: 55.0, draw: 16.5, away: 1.01 },
+        current_odds: { home: 21.0, draw: 10.8, away: 1.05 },
         last_event: "home_goal",
       },
       {
-        id: "closing-signal",
-        label: "Closing signal",
+        id: "france-second",
+        label: "France second",
+        clock: "60 min",
+        narrative: "A second France goal creates the first real comeback signal of the replay.",
+        fixture: fixtureState(thirdPlaceFixture, 60, "2-4"),
+        previous_odds: { home: 21.0, draw: 10.8, away: 1.05 },
+        current_odds: { home: 8.6, draw: 6.1, away: 1.19 },
+        last_event: "home_goal",
+      },
+      {
+        id: "france-third",
+        label: "France third",
+        clock: "68 min",
+        narrative: "France close to within one goal and the market becomes sharply more volatile.",
+        fixture: fixtureState(thirdPlaceFixture, 68, "3-4"),
+        previous_odds: { home: 8.6, draw: 6.1, away: 1.19 },
+        current_odds: { home: 3.9, draw: 4.05, away: 1.83 },
+        last_event: "home_goal",
+      },
+      {
+        id: "england-fifth",
+        label: "England fifth",
+        clock: "78 min",
+        narrative: "England answer immediately, restoring a wider cushion and a strong away edge.",
+        fixture: fixtureState(thirdPlaceFixture, 78, "3-5"),
+        previous_odds: { home: 3.9, draw: 4.05, away: 1.83 },
+        current_odds: { home: 12.5, draw: 7.4, away: 1.11 },
+        last_event: "away_goal",
+      },
+      {
+        id: "france-fourth",
+        label: "France fourth",
         clock: "84 min",
-        narrative: "A late illustrative signal favors France while the score remains level.",
-        fixture: fixtureState(thirdPlaceFixture, 84, "1-1"),
-        previous_odds: { home: 2.55, draw: 2.72, away: 3.05 },
-        current_odds: { home: 2.12, draw: 3.05, away: 3.62 },
-        last_event: "home_pressure",
+        narrative: "France score again late, narrowing the gap and producing one more swing in the board.",
+        fixture: fixtureState(thirdPlaceFixture, 84, "4-5"),
+        previous_odds: { home: 12.5, draw: 7.4, away: 1.11 },
+        current_odds: { home: 5.4, draw: 5.2, away: 1.42 },
+        last_event: "home_goal",
+      },
+      {
+        id: "england-finish",
+        label: "England finish",
+        clock: "90+4 min",
+        narrative: "England score the final goal of the replay and lock in the result at full time.",
+        fixture: fixtureState(thirdPlaceFixture, 96, "4-6", "final"),
+        previous_odds: { home: 5.4, draw: 5.2, away: 1.42 },
+        current_odds: { home: 34.0, draw: 18.0, away: 1.01 },
+        last_event: "away_goal",
       },
     ],
   },
 };
 
+function resolveScenarioKey(fixtureId: string): string | null {
+  if (scenarios[fixtureId]) return fixtureId;
+  return scenarioAliases[fixtureId] ?? null;
+}
+
 export function getDemoScenario(fixtureId: string): DemoScenario | null {
-  const scenario = scenarios[fixtureId];
+  const scenarioKey = resolveScenarioKey(fixtureId);
+  if (!scenarioKey) return null;
+  const scenario = scenarios[scenarioKey];
   if (!scenario) return null;
   return DemoScenarioSchema.parse({
     id: scenario.id,
-    fixture_id: scenario.fixture_id,
+    fixture_id: fixtureId,
     title: scenario.title,
     disclaimer: scenario.disclaimer,
     frames: scenario.frames.map(({ id, label, clock, narrative }) => ({
@@ -172,14 +254,25 @@ export function getDemoScenario(fixtureId: string): DemoScenario | null {
 }
 
 export function getDemoFrame(fixtureId: string, requestedFrame = 0): DemoFrameData | null {
-  const scenario = scenarios[fixtureId];
+  const scenarioKey = resolveScenarioKey(fixtureId);
+  if (!scenarioKey) return null;
+  const scenario = scenarios[scenarioKey];
   if (!scenario) return null;
   const safeFrame = Number.isInteger(requestedFrame)
     ? Math.max(0, Math.min(requestedFrame, scenario.frames.length - 1))
     : 0;
-  return scenario.frames[safeFrame] ?? null;
+  const frame = scenario.frames[safeFrame] ?? null;
+  if (!frame) return null;
+  return {
+    ...frame,
+    fixture: {
+      ...frame.fixture,
+      id: fixtureId,
+    },
+  };
 }
 
 export function getDemoScenarioId(fixtureId: string): string | null {
-  return scenarios[fixtureId]?.id ?? null;
+  const scenarioKey = resolveScenarioKey(fixtureId);
+  return scenarioKey ? scenarios[scenarioKey]?.id ?? null : null;
 }

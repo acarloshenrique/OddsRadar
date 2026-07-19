@@ -25,7 +25,7 @@ OpenAI Structured Output   Deterministic Fallback
 1. **Deterministic facts first.** Decimal odds, implied probabilities, normalization, deltas, largest shift, and severity are calculated by typed functions. The language model never performs these calculations.
 2. **Provider isolation.** `lib/txline.ts` is the only module that knows the TxLINE response shape. The rest of the application consumes stable domain contracts.
 3. **Safe degradation.** Mock data keeps the application demonstrable without credentials. A live provider failure is visible through `fallback_used` and `warning` metadata.
-4. **Evidence-preserving AI.** The explanation service receives structured evidence. Server-side verification replaces the model's `severity`, `what_changed`, and `data_used` fields with canonical deterministic values.
+4. **Evidence-preserving AI.** The explanation route recalculates movement from the submitted odds. Alert type, severity, title, summary, changed facts, evidence, confidence, and safety note are canonical; model text is limited to a policy-checked `why_it_matters` narrative.
 5. **No execution capability.** The agent detects and explains an informational signal. It has no wallet, order, payment, or external action tool.
 
 ## Request sequence
@@ -39,7 +39,7 @@ Browser
   └─ POST /api/generate-insight
 ```
 
-The UI requests odds and score snapshots in parallel. The analysis endpoint runs next, followed by insight generation. This sequence keeps each domain operation independently testable and demonstrable.
+The dashboard requests one canonical odds snapshot. That adapter may incorporate a score only when all provenance dimensions match; the UI never performs a second score merge. `GET /api/scores/{fixtureId}` remains available for compatibility and diagnostics. Analysis runs next, and the insight route independently recalculates the same movement before generation.
 
 ## TxLINE live adapter
 
@@ -58,6 +58,8 @@ The adapter uses:
 - `/odds/snapshot/{fixtureId}?asOf=<timestamp>` for the previous comparison point
 
 For 1X2 markets, `PriceNames` identifies participant 1, draw, and participant 2. TxLINE's `Pct` values are converted to decimal display odds, and `Participant1IsHome` maps the participants to home and away.
+
+Current and historical records are comparable only when `BookmakerId`, normalized `SuperOddsType`, `MarketPeriod`, `MarketParameters`, and the ordered normalized `PriceNames` all match. If no matching baseline exists, current odds become the baseline and no temporal movement is claimed.
 
 ## Data lineage
 
@@ -79,7 +81,7 @@ No tokens, wallet secrets, raw authorization headers, or personal data are writt
 | --- | --- |
 | Missing TxLINE credentials | Return mock data with a visible warning |
 | TxLINE timeout or invalid payload | Return mock data with a visible warning |
-| Historical snapshot unavailable | Use current odds as baseline and flag limited context |
+| Historical snapshot unavailable or not comparable | Use current odds as baseline, flag degradation, and claim no temporal movement |
 | Missing OpenAI key | Use deterministic insight fallback |
 | Model timeout or invalid schema | Use deterministic insight fallback |
 | Restricted or unsupported model claim | Reject model output and use deterministic fallback |

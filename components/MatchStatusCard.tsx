@@ -1,6 +1,14 @@
 import type { Fixture } from "@/lib/schemas";
 
-export function MatchStatusCard({ fixture }: { fixture: Fixture }) {
+export function MatchStatusCard({
+  fixture,
+  refreshing = false,
+  onRefresh,
+}: {
+  fixture: Fixture;
+  refreshing?: boolean;
+  onRefresh?: () => void;
+}) {
   const live = fixture.status === "live";
   const kickoffLabel = fixture.kickoff_at
     ? new Intl.DateTimeFormat("en-US", {
@@ -28,13 +36,25 @@ export function MatchStatusCard({ fixture }: { fixture: Fixture }) {
             Match status
           </h2>
         </div>
-        <span
-          className={`rounded-full px-2.5 py-1 text-[10px] font-bold tracking-[0.12em] ${
-            live ? "bg-[#a9ff6a] text-[#07110e]" : "bg-white/8 text-emerald-100/70"
-          }`}
-        >
-          {statusLabel}
-        </span>
+        <div className="flex items-center gap-2">
+          {onRefresh ? (
+            <button
+              type="button"
+              onClick={onRefresh}
+              disabled={refreshing}
+              className="rounded-lg border border-emerald-100/10 bg-white/[0.025] px-3 py-2 text-[10px] font-semibold uppercase tracking-[0.14em] text-emerald-50/60 transition hover:border-emerald-200/25 hover:text-white disabled:cursor-wait disabled:opacity-40"
+            >
+              {refreshing ? "Refreshing..." : "Refresh status"}
+            </button>
+          ) : null}
+          <span
+            className={`rounded-full px-2.5 py-1 text-[10px] font-bold tracking-[0.12em] ${
+              live ? "bg-[#a9ff6a] text-[#07110e]" : "bg-white/8 text-emerald-100/70"
+            }`}
+          >
+            {statusLabel}
+          </span>
+        </div>
       </div>
 
       <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-3 px-5 py-7">
